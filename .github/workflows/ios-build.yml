@@ -9,7 +9,9 @@ on:
         default: "macos-15"
         options:
           - "macos-15"
+          - "macos-15-intel"
           - "macos-26"
+          - "macos-26-intel"
           - "macos-latest"
       create_release:
         description: "Publish GitHub Release with .ipa and rootless .deb"
