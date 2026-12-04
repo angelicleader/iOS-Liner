@@ -8,12 +8,7 @@ export interface IosNativeConfig {
 }
 
 export type IosHapticStyle =
-  | "light"
-  | "medium"
-  | "heavy"
-  | "selection"
-  | "success"
-  | "error";
+  "light" | "medium" | "heavy" | "selection" | "success" | "error";
 
 declare global {
   interface Window {
@@ -35,9 +30,7 @@ export function isIosNativeShell(): boolean {
 }
 
 export function isIosBuild(): boolean {
-  return (
-    import.meta.env.VITE_IOS_BUILD === "true" || isIosNativeShell()
-  );
+  return import.meta.env.VITE_IOS_BUILD === "true" || isIosNativeShell();
 }
 
 export function isIosUserAgent(): boolean {

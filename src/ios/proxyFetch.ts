@@ -35,7 +35,10 @@ export function getIosLocalOrigin(): string | null {
 export function shouldProxyUrl(rawUrl: string): boolean {
   let parsed: URL;
   try {
-    parsed = new URL(rawUrl, typeof location !== "undefined" ? location.href : undefined);
+    parsed = new URL(
+      rawUrl,
+      typeof location !== "undefined" ? location.href : undefined,
+    );
   } catch {
     return false;
   }
@@ -106,7 +109,12 @@ export function installIosNetworkProxy(): void {
     const method =
       init?.method ?? (input instanceof Request ? input.method : "GET");
     let body: BodyInit | null | undefined = init?.body;
-    if (body === undefined && input instanceof Request && method !== "GET" && method !== "HEAD") {
+    if (
+      body === undefined &&
+      input instanceof Request &&
+      method !== "GET" &&
+      method !== "HEAD"
+    ) {
       try {
         body = await input.clone().arrayBuffer();
       } catch {
@@ -119,7 +127,8 @@ export function installIosNetworkProxy(): void {
       method,
       headers: baseHeaders,
       body,
-      signal: init?.signal ?? (input instanceof Request ? input.signal : undefined),
+      signal:
+        init?.signal ?? (input instanceof Request ? input.signal : undefined),
       credentials: "same-origin",
       redirect: init?.redirect ?? "follow",
     });

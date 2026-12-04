@@ -56,7 +56,9 @@ function invokeIosNative<T>(
   timeoutMs = 25_000,
 ): Promise<T> {
   if (!isIosNativeShell()) {
-    return Promise.reject(new Error(`iOS native bridge unavailable for ${action}`));
+    return Promise.reject(
+      new Error(`iOS native bridge unavailable for ${action}`),
+    );
   }
   const requestId = `ios_${Date.now()}_${++rpcCounter}`;
   return new Promise<T>((resolve, reject) => {
@@ -103,7 +105,10 @@ function readLocalSession(key: string): StoredAuthSession | null {
   }
 }
 
-function writeLocalSession(key: string, session: StoredAuthSession | null): void {
+function writeLocalSession(
+  key: string,
+  session: StoredAuthSession | null,
+): void {
   try {
     if (session) {
       localStorage.setItem(key, JSON.stringify(session));
@@ -318,7 +323,11 @@ export function installIosBridge(): boolean {
       features?: string,
     ): Window | null => {
       const urlString =
-        typeof url === "string" ? url : url instanceof URL ? url.toString() : "";
+        typeof url === "string"
+          ? url
+          : url instanceof URL
+            ? url.toString()
+            : "";
       if (urlString && /^https?:\/\//i.test(urlString)) {
         postIosMessage({ action: "openExternalUrl", url: urlString });
         return null;
@@ -444,8 +453,7 @@ export function installIosBridge(): boolean {
         probe(`${apiBase}/health`),
         probe("https://music.youtube.com/"),
       ]);
-      const online =
-        typeof navigator !== "undefined" ? navigator.onLine : true;
+      const online = typeof navigator !== "undefined" ? navigator.onLine : true;
       return {
         internet: online || apiRes.ok || ytRes.ok,
         cloudflare: apiRes.ok,
@@ -460,8 +468,7 @@ export function installIosBridge(): boolean {
     openDownloads: async () => false,
     openExportFolder: async () => false,
     setAppIcon: async () => {},
-    getAppVersion: async () =>
-      window.__linerIosNative?.version || APP_VERSION,
+    getAppVersion: async () => window.__linerIosNative?.version || APP_VERSION,
 
     getCacheStats: async (): Promise<ElectronCacheStats> => {
       if (isIosNativeShell()) {
@@ -573,7 +580,11 @@ export function installIosBridge(): boolean {
         : { added: [], duplicates: 0, failed: [] },
     localTracksPick: async (): Promise<LocalImportResult | null> =>
       isIosNativeShell()
-        ? invokeIosNative<LocalImportResult | null>("localTracksPick", {}, 120_000)
+        ? invokeIosNative<LocalImportResult | null>(
+            "localTracksPick",
+            {},
+            120_000,
+          )
         : null,
     localTracksRemove: async (ids) => {
       if (isIosNativeShell()) {
@@ -627,7 +638,9 @@ export function installIosBridge(): boolean {
     },
     savedTracksRemove: async (trackIds) =>
       isIosNativeShell()
-        ? invokeIosNative<number>("savedTracksRemove", { trackIds }).catch(() => 0)
+        ? invokeIosNative<number>("savedTracksRemove", { trackIds }).catch(
+            () => 0,
+          )
         : 0,
     savedTracksRemoveAll: async () =>
       isIosNativeShell()
@@ -678,15 +691,17 @@ export function syncIosStatusBarTheme(theme: "dark" | "light"): void {
   postIosMessage({ action: "setTheme", theme });
 }
 
-export function syncIosNowPlaying(payload: {
-  title: string;
-  artist: string;
-  album?: string;
-  coverUrl?: string;
-  durationSec: number;
-  positionSec: number;
-  playbackRate: number;
-  isPlaying: boolean;
-} | null): void {
+export function syncIosNowPlaying(
+  payload: {
+    title: string;
+    artist: string;
+    album?: string;
+    coverUrl?: string;
+    durationSec: number;
+    positionSec: number;
+    playbackRate: number;
+    isPlaying: boolean;
+  } | null,
+): void {
   postIosMessage({ action: "updateNowPlaying", nowPlaying: payload });
 }

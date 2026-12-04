@@ -1034,7 +1034,9 @@ export default function AppFrame({ children }: AppFrameProps) {
             exit={{ opacity: 0, y: -12, scale: 0.99 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             className={`absolute right-0 z-[60] flex flex-col items-center pointer-events-none ${
-              isMobile ? "pt-[calc(var(--ios-safe-top)+10px)] px-[10px]" : "pt-[54px]"
+              isMobile
+                ? "pt-[calc(var(--ios-safe-top)+10px)] px-[10px]"
+                : "pt-[54px]"
             }`}
             style={
               isMobile
@@ -1049,7 +1051,9 @@ export default function AppFrame({ children }: AppFrameProps) {
             <div
               className={cn(
                 "h-[50px] rounded-control pointer-events-auto flex items-center px-[14px] gap-[10px] bg-bg-panel border border-border-primary/50",
-                isMobile ? "w-full" : "w-[min(660px,calc(100vw-72px))] h-[54px] px-[18px] gap-[14px]",
+                isMobile
+                  ? "w-full"
+                  : "w-[min(660px,calc(100vw-72px))] h-[54px] px-[18px] gap-[14px]",
               )}
             >
               <span className="shrink-0 flex items-center justify-center text-text-tertiary">

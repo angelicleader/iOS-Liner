@@ -31,9 +31,13 @@ export function FullscreenPlayer({
 }: FullscreenPlayerProps) {
   const isMobile = useIsMobileShell();
   if (isMobile) {
-    return <IosFullscreenPlayer effectsReady={effectsReady} onClose={onClose} />;
+    return (
+      <IosFullscreenPlayer effectsReady={effectsReady} onClose={onClose} />
+    );
   }
-  return <DesktopFullscreenPlayer effectsReady={effectsReady} onClose={onClose} />;
+  return (
+    <DesktopFullscreenPlayer effectsReady={effectsReady} onClose={onClose} />
+  );
 }
 
 function DesktopFullscreenPlayer({

@@ -41,6 +41,7 @@ bash scripts/ios/build-rootless-deb.sh
 ```
 
 Готовые файлы появятся в `release/`:
+
 - `release/Liner-iOS-<version>-unsigned.ipa`
 - `release/com.hkamori.liner_<version>_iphoneos-arm64.deb`
 
@@ -49,11 +50,13 @@ bash scripts/ios/build-rootless-deb.sh
 ## Установка на iPhone 8 (iOS 16.7.16)
 
 ### Через TrollStore Lite (рекомендуется)
+
 1. Передайте `Liner-iOS-<version>-unsigned.ipa` на iPhone (AirDrop, Telegram, Filza и т.д.).
 2. Нажмите **Поделиться → TrollStore Lite** (или откройте `.ipa` внутри TrollStore Lite) и нажмите **Install**.
 3. Приложение установится без сертификата и без ограничения 7 дней.
 
 ### Через Dopamine Rootless (Sileo / Zebra / Filza)
+
 1. Передайте `com.hkamori.liner_<version>_iphoneos-arm64.deb` на iPhone.
 2. Откройте `.deb` через **Sileo** / **Zebra** / **Filza** и установите.
 3. `postinst` установит приложение в `/var/jb/Applications/Liner.app` и автоматически выполнит `uicache`.

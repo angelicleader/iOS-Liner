@@ -1,13 +1,8 @@
 import { memo } from "react";
 import { HeartFill, HeartLine } from "@mingcute/react";
 import { Sidebar as QueueIcon } from "@solar-icons/react";
-import {
-  playerEngine,
-  usePlayerState,
-} from "@/features/player";
-import {
-  CrossfadeCover,
-} from "@/features/player/ui/CrossfadeCover";
+import { playerEngine, usePlayerState } from "@/features/player";
+import { CrossfadeCover } from "@/features/player/ui/CrossfadeCover";
 import {
   ICON_PAUSE,
   ICON_PLAY,

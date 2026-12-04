@@ -18,7 +18,8 @@ describe("Liner iOS runtime", () => {
   });
 
   it("WASM signer produces identical cover and raw signatures to Electron main process", async () => {
-    const coverPayload = "eyJ1IjoiaHR0cHM6Ly9pMS5zbmRjZG4uY29tL2FydHdvcmtzLmpwZyIsInMiOjEwMjR9";
+    const coverPayload =
+      "eyJ1IjoiaHR0cHM6Ly9pMS5zbmRjZG4uY29tL2FydHdvcmtzLmpwZyIsInMiOjEwMjR9";
     const expectedCover = electronSignCoverUrl(coverPayload);
     const actualCover = await signCoverUrlWasm(coverPayload);
     expect(actualCover).toBe(expectedCover);
@@ -60,9 +61,13 @@ describe("Liner iOS runtime", () => {
 
   it("matches Liner API and media hosts for localhost CORS proxying", () => {
     expect(shouldProxyUrl("https://api.tryliner.fun/v1/auth/login")).toBe(true);
-    expect(shouldProxyUrl("https://rr1---sn.googlevideo.com/videoplayback")).toBe(true);
+    expect(
+      shouldProxyUrl("https://rr1---sn.googlevideo.com/videoplayback"),
+    ).toBe(true);
     expect(shouldProxyUrl("https://i1.sndcdn.com/artworks-123.jpg")).toBe(true);
-    expect(shouldProxyUrl("https://bucket.r2.cloudflarestorage.com/track.m4a")).toBe(true);
+    expect(
+      shouldProxyUrl("https://bucket.r2.cloudflarestorage.com/track.m4a"),
+    ).toBe(true);
     expect(shouldProxyUrl("http://127.0.0.1:47821/index.html")).toBe(false);
     expect(shouldProxyUrl("https://example.com/foo")).toBe(false);
   });

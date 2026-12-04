@@ -41,13 +41,19 @@ export function useIosNativeSync(): void {
           void playerEngine.skipPrevious();
           break;
         case "seek":
-          if (typeof cmd.positionSec === "number" && Number.isFinite(cmd.positionSec)) {
+          if (
+            typeof cmd.positionSec === "number" &&
+            Number.isFinite(cmd.positionSec)
+          ) {
             playerEngine.seek(Math.max(0, Math.round(cmd.positionSec * 1000)));
           }
           break;
         case "skipForward": {
           const delta = (cmd.deltaSec ?? 15) * 1000;
-          const next = Math.min(store.durationMs || Number.MAX_SAFE_INTEGER, store.positionMs + delta);
+          const next = Math.min(
+            store.durationMs || Number.MAX_SAFE_INTEGER,
+            store.positionMs + delta,
+          );
           playerEngine.seek(Math.round(next));
           break;
         }
@@ -66,7 +72,10 @@ export function useIosNativeSync(): void {
   // Push track metadata + playback state to MPNowPlayingInfoCenter
   useEffect(() => {
     if (!isIosNativeShell()) return;
-    const push = (state: ReturnType<typeof usePlayerStore.getState>, force: boolean) => {
+    const push = (
+      state: ReturnType<typeof usePlayerStore.getState>,
+      force: boolean,
+    ) => {
       const track = state.currentTrack;
       if (!track || state.status === "idle") {
         syncIosNowPlaying(null);
@@ -80,7 +89,10 @@ export function useIosNativeSync(): void {
         artist: track.artists,
         album: track.album?.title || "Liner",
         coverUrl: track.coverUrl || undefined,
-        durationSec: Math.max(0, (state.durationMs || track.durationMs || 0) / 1000),
+        durationSec: Math.max(
+          0,
+          (state.durationMs || track.durationMs || 0) / 1000,
+        ),
         positionSec: Math.max(0, (state.positionMs || 0) / 1000),
         playbackRate: state.playbackRate || 1,
         isPlaying: state.status === "playing" || state.status === "loading",
