@@ -6,10 +6,10 @@ on:
       runner:
         description: "macOS runner image"
         type: choice
-        default: "macos-14"
+        default: "macos-15"
         options:
-          - "macos-14"
           - "macos-15"
+          - "macos-26"
           - "macos-latest"
       create_release:
         description: "Publish GitHub Release with .ipa and rootless .deb"
@@ -34,7 +34,7 @@ permissions:
 jobs:
   build-ios:
     name: Build Unsigned arm64 IPA (TrollStore Lite) & Rootless DEB (Dopamine)
-    runs-on: ${{ inputs.runner || 'macos-14' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
