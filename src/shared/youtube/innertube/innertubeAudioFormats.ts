@@ -62,13 +62,33 @@ export function extractAudioFormats(playerResponse: unknown): AudioFormat[] {
     .filter((format): format is AudioFormat => Boolean(format));
 }
 
+function browserPrefersAac(): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.linerElectron?.platform === "ios") return true;
+  if (typeof document !== "undefined") {
+    try {
+      const audio = document.createElement("audio");
+      if (typeof audio.canPlayType === "function") {
+        const opusSupport = audio.canPlayType('audio/webm; codecs="opus"');
+        const aacSupport = audio.canPlayType('audio/mp4; codecs="mp4a.40.2"');
+        if (!opusSupport && aacSupport) return true;
+      }
+    } catch {
+      // ignore unsupported environments
+    }
+  }
+  return false;
+}
+
 export function selectBestAudioFormat(
   formats: AudioFormat[],
   preferredCodec?: "opus" | "aac",
 ): AudioFormat | null {
   if (formats.length === 0) return null;
+  const resolvedCodec =
+    preferredCodec ?? (browserPrefersAac() ? "aac" : undefined);
   const order =
-    preferredCodec === "aac" ? [140, 139, 251, 250, 249] : PREFERRED_ITAGS;
+    resolvedCodec === "aac" ? [140, 139, 251, 250, 249] : PREFERRED_ITAGS;
   for (const itag of order) {
     const match = formats.find((format) => format.itag === itag);
     if (match) return match;

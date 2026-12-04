@@ -1,0 +1,64 @@
+/* iOS & iPhone 8 (375x667pt) native shell styling rules.
+   Scoped to html.ios-app or narrow mobile viewports so desktop Electron is unaffected. */
+
+:root {
+  --ios-safe-top: env(safe-area-inset-top, 0px);
+  --ios-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ios-safe-left: env(safe-area-inset-left, 0px);
+  --ios-safe-right: env(safe-area-inset-right, 0px);
+  --ios-tabbar-height: 54px;
+  --ios-miniplayer-height: 62px;
+}
+
+html.ios-app,
+html.ios-app body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0 !important;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg-canvas);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%;
+  user-select: none;
+}
+
+html.ios-app input,
+html.ios-app textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+  /* Prevent iOS Safari auto-zoom on focused inputs < 16px */
+  font-size: max(16px, 1em);
+}
+
+html.ios-app .overflow-y-auto,
+html.ios-app .overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Hide scrollbars cleanly on iOS touch surfaces */
+html.ios-app ::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Ensure touch targets & hover-only row actions remain usable on touch devices */
+@media (hover: none), (max-width: 767px) {
+  .ios-touch-visible {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+}
+
+/* Safe-area spacing helpers */
+.ios-pt-safe {
+  padding-top: var(--ios-safe-top);
+}
+
+.ios-pb-safe {
+  padding-bottom: var(--ios-safe-bottom);
+}

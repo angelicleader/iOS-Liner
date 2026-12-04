@@ -15,6 +15,8 @@ import KawarpWrapper from "./KawarpWrapper";
 import { CanvasLyricsView } from "./CanvasLyricsView";
 import { useTranslation } from "@/languages";
 import { useSettledLyricsLayout } from "../hooks/useSettledLyricsLayout";
+import { useIsMobileShell } from "@/ios";
+import { IosFullscreenPlayer } from "@/ios/ui/IosFullscreenPlayer";
 
 const KAWARP_FADE_IN_MS = 600;
 
@@ -24,6 +26,17 @@ export interface FullscreenPlayerProps {
 }
 
 export function FullscreenPlayer({
+  effectsReady = true,
+  onClose,
+}: FullscreenPlayerProps) {
+  const isMobile = useIsMobileShell();
+  if (isMobile) {
+    return <IosFullscreenPlayer effectsReady={effectsReady} onClose={onClose} />;
+  }
+  return <DesktopFullscreenPlayer effectsReady={effectsReady} onClose={onClose} />;
+}
+
+function DesktopFullscreenPlayer({
   effectsReady = true,
   onClose,
 }: FullscreenPlayerProps) {

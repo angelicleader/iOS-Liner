@@ -71,6 +71,10 @@ import { SettingsModal, useEffectiveCoverGlow } from "@/features/settings";
 import { UpdateModal, UpdateToastBridge } from "@/features/updater";
 import { YoutubeSignInNotice } from "@/features/youtube-auth";
 import { HumanCheckNotice } from "@/features/human-check";
+import { useIsMobileShell } from "@/ios";
+import IosTopHeader from "@/ios/ui/IosTopHeader";
+import IosMiniPlayer from "@/ios/ui/IosMiniPlayer";
+import IosTabBar from "@/ios/ui/IosTabBar";
 
 interface AppFrameProps {
   children: React.ReactNode;
@@ -119,6 +123,8 @@ export default function AppFrame({ children }: AppFrameProps) {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { isEdgeToEdge } = useWindowState();
+  const isMobile = useIsMobileShell();
+  const isEdge = isEdgeToEdge || isMobile;
 
   const searchOpen = useModalStore((state) => state.searchOpen);
   const openSearch = useModalStore((state) => state.openSearch);
@@ -802,10 +808,12 @@ export default function AppFrame({ children }: AppFrameProps) {
   return (
     <div
       ref={appFrameRef}
-      className={`app-shell-enter relative flex flex-col h-full w-full overflow-hidden p-1.5 gap-1.5 ${
-        isFullscreenPlayer ? "bg-black" : "bg-bg-canvas"
-      } ${isEdgeToEdge ? "rounded-none" : "rounded-item"}`}
-      style={isEdgeToEdge ? undefined : { clipPath: "inset(0 round 12px)" }}
+      className={`app-shell-enter relative flex flex-col h-full w-full overflow-hidden ${
+        isMobile ? "p-0 gap-0" : "p-1.5 gap-1.5"
+      } ${isFullscreenPlayer ? "bg-black" : "bg-bg-canvas"} ${
+        isEdge ? "rounded-none" : "rounded-item"
+      }`}
+      style={isEdge ? undefined : { clipPath: "inset(0 round 12px)" }}
       onScroll={(e) => {
         if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
         if (e.currentTarget.scrollTop !== 0) e.currentTarget.scrollTop = 0;
@@ -813,21 +821,29 @@ export default function AppFrame({ children }: AppFrameProps) {
     >
       <div
         className={cn(
-          "flex-1 min-h-0 flex flex-row w-full gap-1.5 overflow-hidden relative z-10",
+          "flex-1 min-h-0 flex w-full overflow-hidden relative z-10",
+          isMobile ? "flex-col gap-0" : "flex-row gap-1.5",
           fullscreenPlayerOpen && fullscreenEffectsReady && "invisible",
         )}
       >
-        <aside
-          ref={sidebarRef}
-          className="w-[56px] shrink-0 z-[45] relative flex flex-col"
-        >
-          <Sidebar
-            searchOpen={searchOpen}
-            onSearchToggle={handleSearchToggle}
-          />
-        </aside>
+        {!isMobile && (
+          <aside
+            ref={sidebarRef}
+            className="w-[56px] shrink-0 z-[45] relative flex flex-col"
+          >
+            <Sidebar
+              searchOpen={searchOpen}
+              onSearchToggle={handleSearchToggle}
+            />
+          </aside>
+        )}
 
-        <div className="flex-1 flex flex-col min-w-0 h-full relative gap-1 overflow-hidden">
+        <div
+          className={cn(
+            "flex-1 flex flex-col min-w-0 h-full relative overflow-hidden",
+            isMobile ? "gap-0" : "gap-1",
+          )}
+        >
           <AnimatePresence>
             {!isFullscreenPlayer && (
               <motion.div
@@ -838,10 +854,14 @@ export default function AppFrame({ children }: AppFrameProps) {
                 transition={{ duration: 0.22, ease: "easeOut" }}
                 className="shrink-0 z-[45]"
               >
-                <Header
-                  searchOpen={searchOpen}
-                  onSearchToggle={handleSearchToggle}
-                />
+                {isMobile ? (
+                  <IosTopHeader />
+                ) : (
+                  <Header
+                    searchOpen={searchOpen}
+                    onSearchToggle={handleSearchToggle}
+                  />
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -852,16 +872,19 @@ export default function AppFrame({ children }: AppFrameProps) {
             <motion.main
               initial={false}
               animate={{
-                clipPath: isRightDrawerOpen
-                  ? `inset(0px ${RIGHT_DRAWER_WIDTH + SHELL_EDGE_GAP}px 0px 0px round 14px)`
-                  : "inset(0px 0px 0px 0px round 14px)",
+                clipPath:
+                  !isMobile && isRightDrawerOpen
+                    ? `inset(0px ${RIGHT_DRAWER_WIDTH + SHELL_EDGE_GAP}px 0px 0px round 14px)`
+                    : isMobile
+                      ? "none"
+                      : "inset(0px 0px 0px 0px round 14px)",
               }}
               transition={RIGHT_DRAWER_TRANSITION}
               className={cn(
                 // the header only sits on the right now, so pages start at the top:
                 // with their own 8px the hero lines up with the sidebar logo (16px)
                 "flex-1 min-w-0 flex flex-col relative h-full overflow-hidden bg-bg-primary [--page-inset-top:8px]",
-                "rounded-[14px]",
+                isMobile ? "rounded-t-[16px]" : "rounded-[14px]",
                 "[--page-inset-bottom:0px] [--floating-inset-bottom:0px]",
               )}
             >
@@ -889,20 +912,33 @@ export default function AppFrame({ children }: AppFrameProps) {
 
             {!isFullscreenPlayer && (
               <AnimatePresence initial={false}>
-                {isRightDrawerOpen && (
-                  <motion.aside
-                    key="right-drawer"
-                    ref={queueDrawerRef}
-                    initial={{ x: RIGHT_DRAWER_WIDTH + SHELL_EDGE_GAP }}
-                    animate={{ x: 0 }}
-                    exit={{ x: RIGHT_DRAWER_WIDTH + SHELL_EDGE_GAP }}
-                    transition={RIGHT_DRAWER_TRANSITION}
-                    className="pointer-events-auto absolute top-0 bottom-0 right-0 z-[50]"
-                    style={{ width: RIGHT_DRAWER_WIDTH }}
-                  >
-                    <RightDrawer />
-                  </motion.aside>
-                )}
+                {isRightDrawerOpen &&
+                  (isMobile ? (
+                    <motion.aside
+                      key="right-drawer-mobile"
+                      ref={queueDrawerRef}
+                      initial={{ y: "100%" }}
+                      animate={{ y: 0 }}
+                      exit={{ y: "100%" }}
+                      transition={RIGHT_DRAWER_TRANSITION}
+                      className="pointer-events-auto absolute inset-x-0 bottom-0 top-[8%] z-[50] overflow-hidden rounded-t-[20px] bg-bg-elevated/96 backdrop-blur-2xl border-t border-border-alpha-14 shadow-[0_-12px_40px_rgba(0,0,0,0.45)]"
+                    >
+                      <RightDrawer />
+                    </motion.aside>
+                  ) : (
+                    <motion.aside
+                      key="right-drawer"
+                      ref={queueDrawerRef}
+                      initial={{ x: RIGHT_DRAWER_WIDTH + SHELL_EDGE_GAP }}
+                      animate={{ x: 0 }}
+                      exit={{ x: RIGHT_DRAWER_WIDTH + SHELL_EDGE_GAP }}
+                      transition={RIGHT_DRAWER_TRANSITION}
+                      className="pointer-events-auto absolute top-0 bottom-0 right-0 z-[50]"
+                      style={{ width: RIGHT_DRAWER_WIDTH }}
+                    >
+                      <RightDrawer />
+                    </motion.aside>
+                  ))}
               </AnimatePresence>
             )}
           </div>
@@ -914,13 +950,28 @@ export default function AppFrame({ children }: AppFrameProps) {
               // popups, which live in this stacking context, aren't hidden by it.
               className="relative z-[55] w-full shrink-0"
             >
-              <MiniPlayer
-                embedded
-                onQueueOpenChange={handleQueuePopupToggle}
-                onQueueToggle={handleQueuePopupToggleRequest}
-                onFullscreenOpen={openFullscreenPlayer}
-              />
+              {isMobile ? (
+                <IosMiniPlayer
+                  onQueueToggle={handleQueuePopupToggleRequest}
+                  onFullscreenOpen={openFullscreenPlayer}
+                />
+              ) : (
+                <MiniPlayer
+                  embedded
+                  onQueueOpenChange={handleQueuePopupToggle}
+                  onQueueToggle={handleQueuePopupToggleRequest}
+                  onFullscreenOpen={openFullscreenPlayer}
+                />
+              )}
             </div>
+          )}
+
+          {isMobile && !isFullscreenPlayer && (
+            <IosTabBar
+              searchOpen={searchOpen}
+              onSearchToggle={handleSearchToggle}
+              onCloseSearch={closeSearch}
+            />
           )}
         </div>
       </div>
@@ -982,14 +1033,25 @@ export default function AppFrame({ children }: AppFrameProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.99 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className={`absolute right-0 z-[60] flex flex-col items-center pointer-events-none pt-[54px]`}
-            style={{
-              left: SIDEBAR_WIDTH + SHELL_EDGE_GAP,
-              right: SHELL_EDGE_GAP,
-              top: 6,
-            }}
+            className={`absolute right-0 z-[60] flex flex-col items-center pointer-events-none ${
+              isMobile ? "pt-[calc(var(--ios-safe-top)+10px)] px-[10px]" : "pt-[54px]"
+            }`}
+            style={
+              isMobile
+                ? { left: 0, right: 0, top: 0 }
+                : {
+                    left: SIDEBAR_WIDTH + SHELL_EDGE_GAP,
+                    right: SHELL_EDGE_GAP,
+                    top: 6,
+                  }
+            }
           >
-            <div className="w-[min(660px,calc(100vw-72px))] h-[54px] rounded-control pointer-events-auto flex items-center px-[18px] gap-[14px] bg-bg-panel border border-border-primary/50">
+            <div
+              className={cn(
+                "h-[50px] rounded-control pointer-events-auto flex items-center px-[14px] gap-[10px] bg-bg-panel border border-border-primary/50",
+                isMobile ? "w-full" : "w-[min(660px,calc(100vw-72px))] h-[54px] px-[18px] gap-[14px]",
+              )}
+            >
               <span className="shrink-0 flex items-center justify-center text-text-tertiary">
                 <AnimatePresence mode="wait" initial={false}>
                   {searchLoading ? (
@@ -1067,7 +1129,12 @@ export default function AppFrame({ children }: AppFrameProps) {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -6, scale: 0.99 }}
                   transition={{ duration: 0.1, ease: [0.16, 1, 0.3, 1] }}
-                  className="w-[min(660px,calc(100vw-72px))] mt-[8px] max-h-[500px] h-[500px] rounded-control pointer-events-auto flex flex-col overflow-hidden bg-bg-panel border border-border-primary/50"
+                  className={cn(
+                    "mt-[8px] rounded-control pointer-events-auto flex flex-col overflow-hidden bg-bg-panel border border-border-primary/50",
+                    isMobile
+                      ? "w-full max-h-[calc(100dvh-160px)] h-[calc(100dvh-160px)]"
+                      : "w-[min(660px,calc(100vw-72px))] max-h-[500px] h-[500px]",
+                  )}
                 >
                   <div className="flex gap-[6px] px-[14px] pt-[12px] pb-[6px] shrink-0 overflow-x-auto">
                     {filterKeys.map((key) => {
@@ -1171,7 +1238,12 @@ export default function AppFrame({ children }: AppFrameProps) {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -6, scale: 0.99 }}
                   transition={{ duration: 0.1, ease: [0.16, 1, 0.3, 1] }}
-                  className="w-[min(660px,calc(100vw-72px))] mt-[8px] max-h-[480px] h-auto rounded-control pointer-events-auto flex flex-col overflow-hidden bg-bg-panel border border-border-primary/50"
+                  className={cn(
+                    "mt-[8px] h-auto rounded-control pointer-events-auto flex flex-col overflow-hidden bg-bg-panel border border-border-primary/50",
+                    isMobile
+                      ? "w-full max-h-[calc(100dvh-160px)]"
+                      : "w-[min(660px,calc(100vw-72px))] max-h-[480px]",
+                  )}
                 >
                   <SearchHistoryList
                     onSelectQuery={handleSelectHistoryQuery}
@@ -1192,7 +1264,7 @@ export default function AppFrame({ children }: AppFrameProps) {
       </AnimatePresence>
 
       <AppOverlays />
-      {isFullscreenPlayer && (
+      {isFullscreenPlayer && !isMobile && (
         <div
           data-theme="dark"
           className="dark absolute top-1.5 right-1.5 z-[80]"

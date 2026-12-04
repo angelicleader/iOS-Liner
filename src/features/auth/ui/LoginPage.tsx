@@ -19,7 +19,10 @@ import {
   getAuthErrorCode,
   useAuthStore,
 } from "../store/authStore";
-import { useTranslation } from "@/languages";
+import { useTranslation, LOCALE_OPTIONS } from "@/languages";
+import { MenuSelect } from "@/shared/ui";
+import logo from "@/assets/logo.svg";
+import { useIsMobileShell } from "@/ios";
 import { cn } from "@/shared/lib";
 import { EMAIL_RE, requestResetLink } from "../lib/passwordReset";
 import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
@@ -30,7 +33,8 @@ export default function LoginPage() {
   const { isEdgeToEdge } = useWindowState();
   const login = useAuthStore((state) => state.login);
   const register = useAuthStore((state) => state.register);
-  const { t } = useTranslation();
+  const { t, locale, setLocale } = useTranslation();
+  const isMobile = useIsMobileShell();
   const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   // minutes the link stays open, once the reset request was taken
   const [resetSentMinutes, setResetSentMinutes] = useState<number | null>(null);
@@ -279,8 +283,32 @@ export default function LoginPage() {
       <section className="relative z-10 grid h-full w-full grid-cols-1 md:grid-cols-[1.05fr_1fr]">
         <LoginBrandPanel />
 
-        <div className="flex h-full w-full flex-col justify-between overflow-y-auto px-[28px] py-[28px]">
+        <div
+          className={cn(
+            "flex h-full w-full flex-col justify-between overflow-y-auto px-[24px] py-[24px]",
+            isMobile && "ios-pt-safe ios-pb-safe",
+          )}
+        >
           <div className="mx-auto my-auto flex w-full max-w-[360px] flex-col py-4">
+            <div className="mb-[20px] flex items-center justify-between md:hidden">
+              <img
+                src={logo}
+                alt="Liner"
+                width={45}
+                height={35}
+                draggable={false}
+                className="theme-logo h-[24px] w-auto object-contain select-none"
+              />
+              <MenuSelect
+                options={LOCALE_OPTIONS}
+                value={locale}
+                onChange={setLocale}
+                side="bottom"
+                align="end"
+                className="min-w-[116px] bg-fill"
+                aria-label={t("login.select_language")}
+              />
+            </div>
             <div className="mb-[20px]">
               <h1 className="m-0 text-[24px] font-[650] leading-[1.15] tracking-[-0.03em] text-text-primary">
                 {heading}

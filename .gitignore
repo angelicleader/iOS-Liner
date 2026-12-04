@@ -6,7 +6,11 @@
 # production / build
 /dist
 /dist-electron
+/dist-ios
 /release
+/ios/Liner.xcodeproj
+/ios/build
+/ios/Liner/www
 /build/*
 !/build/icons/
 !/build/icon.png

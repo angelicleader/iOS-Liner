@@ -24,7 +24,13 @@ import EnvironmentWarning from "./EnvironmentWarning";
 import { ConnectionIssueModal } from "@/features/connectivity";
 import { HumanCheckNotice } from "@/features/human-check";
 import { useThemeCustomizationSync } from "@/features/settings";
+import { useIosNativeSync } from "@/ios/useIosSync";
 import "./globals.css";
+
+function IosNativeSync() {
+  useIosNativeSync();
+  return null;
+}
 
 function AppIconSync() {
   useAppIconSync();
@@ -83,6 +89,7 @@ export default function App() {
         disableTransitionOnChange
       >
         <GlobalTooltip />
+        <IosNativeSync />
         <ThemeSync />
         <AppIconSync />
         <HiddenSync />

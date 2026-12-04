@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../ios/ios.css";
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/inter/opsz-italic.css";
 @import "@fontsource-variable/pixelify-sans";

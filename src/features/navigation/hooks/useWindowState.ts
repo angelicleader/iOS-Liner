@@ -45,8 +45,10 @@ function syncBodyEdgeToEdge(isEdge: boolean) {
 }
 
 export function useWindowState(): WindowStateHookResult {
-  const [isFullScreen, setIsFullScreen] = useState(false);
-  const [isMaximized, setIsMaximized] = useState(false);
+  const isIos =
+    typeof window !== "undefined" && window.linerElectron?.platform === "ios";
+  const [isFullScreen, setIsFullScreen] = useState(isIos);
+  const [isMaximized, setIsMaximized] = useState(isIos);
 
   const isEdgeToEdge = isMaximized || isFullScreen;
 
@@ -199,7 +201,8 @@ export function useWindowState(): WindowStateHookResult {
     isFullScreen,
     isEdgeToEdge,
     usesNativeControls:
-      isFullScreen && window.linerElectron?.platform === "darwin",
+      window.linerElectron?.platform === "ios" ||
+      (isFullScreen && window.linerElectron?.platform === "darwin"),
   };
 }
 

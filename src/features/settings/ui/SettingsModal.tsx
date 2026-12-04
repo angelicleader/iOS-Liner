@@ -33,6 +33,10 @@ import {
   YoutubeTab,
 } from "./tabs";
 import { SettingsSidebar, type SettingsNavIconProps } from "./SettingsSidebar";
+import { isIosRuntime, triggerIosHaptic, useIsMobileShell } from "@/ios";
+import { cn } from "@/shared/lib";
+
+const DESKTOP_ONLY_TABS = new Set<TabId>(["Shortcuts", "Overlay", "Discord"]);
 
 type TabId =
   | "Account"
@@ -414,14 +418,26 @@ export default function SettingsModal() {
     return set;
   }, [searchQuery]);
 
-  const filteredGroups = useMemo(() => {
-    if (!matchingTabIds) return TAB_GROUPS;
+  const isMobile = useIsMobileShell();
+  const hideDesktopTabs = isIosRuntime();
 
-    return TAB_GROUPS.map((group) => {
-      const ids = group.ids.filter((id) => matchingTabIds.has(id));
-      return { ...group, ids };
-    }).filter((group) => group.ids.length > 0);
-  }, [matchingTabIds]);
+  const filteredGroups = useMemo(() => {
+    const baseGroups = hideDesktopTabs
+      ? TAB_GROUPS.map((group) => ({
+          ...group,
+          ids: group.ids.filter((id) => !DESKTOP_ONLY_TABS.has(id)),
+        })).filter((group) => group.ids.length > 0)
+      : TAB_GROUPS;
+
+    if (!matchingTabIds) return baseGroups;
+
+    return baseGroups
+      .map((group) => {
+        const ids = group.ids.filter((id) => matchingTabIds.has(id));
+        return { ...group, ids };
+      })
+      .filter((group) => group.ids.length > 0);
+  }, [matchingTabIds, hideDesktopTabs]);
 
   useEffect(() => {
     if (!searchQuery.trim()) return;
@@ -445,26 +461,88 @@ export default function SettingsModal() {
     style: contentFadeStyle,
   } = useScrollFade<HTMLDivElement>();
 
+  const mobileTabIds = useMemo(
+    () => filteredGroups.flatMap((group) => group.ids),
+    [filteredGroups],
+  );
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => (!next ? handleClose() : undefined)}
-      maxWidth={940}
-      className="p-0 h-[720px] !max-h-[90vh] !flex-row overflow-hidden !bg-bg-canvas !backdrop-blur-none !backdrop-saturate-100"
+      maxWidth={isMobile ? "100vw" : 940}
+      className={cn(
+        "p-0 overflow-hidden !bg-bg-canvas !backdrop-blur-none !backdrop-saturate-100",
+        isMobile
+          ? "!mx-0 !h-[100dvh] !max-h-[100dvh] !w-full !rounded-none !flex-col ios-pt-safe ios-pb-safe"
+          : "h-[720px] !max-h-[90vh] !flex-row",
+      )}
     >
-      <SettingsSidebar
-        groups={filteredGroups}
-        activeTab={activeTab}
-        onSelect={selectTab}
-        labels={tabLabels}
-        icons={TAB_ICONS}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onClose={handleClose}
-      />
+      {!isMobile && (
+        <SettingsSidebar
+          groups={filteredGroups}
+          activeTab={activeTab}
+          onSelect={selectTab}
+          labels={tabLabels}
+          icons={TAB_ICONS}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onClose={handleClose}
+        />
+      )}
+
+      {isMobile && (
+        <div className="flex shrink-0 flex-col gap-[8px] px-[12px] pt-[10px] pb-[6px]">
+          <div className="flex items-center justify-between">
+            <span className="text-[18px] font-[700] tracking-[-0.02em] text-text-primary">
+              {t("common.sidebar.settings") || "Settings"}
+            </span>
+            <button
+              type="button"
+              aria-label={t("common.close") || "Close"}
+              onClick={handleClose}
+              className="inline-flex h-[32px] w-[32px] items-center justify-center rounded-full border-0 bg-fill text-text-secondary"
+            >
+              <CloseLine size={17} />
+            </button>
+          </div>
+          <div className="flex items-center gap-[6px] overflow-x-auto pb-[2px]">
+            {mobileTabIds.map((tabId) => {
+              const Icon = TAB_ICONS[tabId];
+              const isActive = activeTab === tabId;
+              return (
+                <button
+                  key={tabId}
+                  type="button"
+                  onClick={() => {
+                    triggerIosHaptic("selection");
+                    selectTab(tabId);
+                  }}
+                  className={cn(
+                    "inline-flex h-[34px] shrink-0 items-center gap-[6px] rounded-full border-0 px-[12px] text-[13px] font-[500] transition-colors",
+                    isActive
+                      ? "bg-btn-primary-bg text-btn-primary-text"
+                      : "bg-fill text-text-secondary",
+                  )}
+                >
+                  <Icon size={15} />
+                  <span>{tabLabels[tabId]}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* the sidebar sits on the black canvas, the page in its own card beside it */}
-      <div className="relative my-[8px] mr-[8px] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] rounded-l-[8px] bg-bg-surface dark:bg-bg-elevated">
+      <div
+        className={cn(
+          "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg-surface dark:bg-bg-elevated",
+          isMobile
+            ? "mx-[8px] mb-[8px] rounded-[16px]"
+            : "my-[8px] mr-[8px] rounded-[14px] rounded-l-[8px]",
+        )}
+      >
         <DialogHeader
           className="shrink-0 px-[20px] pt-[20px] pb-[16px]"
           title={tabLabels[activeTab]}
