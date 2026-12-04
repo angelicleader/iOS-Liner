@@ -3,6 +3,14 @@ name: Build Liner iOS (Unsigned IPA & Rootless DEB)
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: "macOS runner image"
+        type: choice
+        default: "macos-14"
+        options:
+          - "macos-14"
+          - "macos-15"
+          - "macos-latest"
       create_release:
         description: "Publish GitHub Release with .ipa and rootless .deb"
         type: boolean
@@ -26,7 +34,7 @@ permissions:
 jobs:
   build-ios:
     name: Build Unsigned arm64 IPA (TrollStore Lite) & Rootless DEB (Dopamine)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-14' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
