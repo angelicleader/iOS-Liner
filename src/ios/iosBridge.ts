@@ -316,24 +316,28 @@ export function installIosBridge(): boolean {
 
   // Intercept window.open so OAuth (Google / Discord) opens natively in SFSafariViewController / Safari
   if (isIosNativeShell()) {
-    const originalOpen = window.open.bind(window);
-    window.open = (
-      url?: string | URL,
-      target?: string,
-      features?: string,
-    ): Window | null => {
-      const urlString =
-        typeof url === "string"
-          ? url
-          : url instanceof URL
-            ? url.toString()
-            : "";
-      if (urlString && /^https?:\/\//i.test(urlString)) {
-        postIosMessage({ action: "openExternalUrl", url: urlString });
-        return null;
-      }
-      return originalOpen(url, target, features);
-    };
+    try {
+      const originalOpen = window.open.bind(window);
+      window.open = (
+        url?: string | URL,
+        target?: string,
+        features?: string,
+      ): Window | null => {
+        const urlString =
+          typeof url === "string"
+            ? url
+            : url instanceof URL
+              ? url.toString()
+              : "";
+        if (urlString && /^https?:\/\//i.test(urlString)) {
+          postIosMessage({ action: "openExternalUrl", url: urlString });
+          return null;
+        }
+        return originalOpen(url, target, features);
+      };
+    } catch {
+      // Non-fatal if window.open is read-only
+    }
   }
 
   const noopUnsub = () => () => {};

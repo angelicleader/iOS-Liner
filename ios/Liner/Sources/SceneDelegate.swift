@@ -16,6 +16,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     self.webVC = vc
 
     let window = UIWindow(windowScene: windowScene)
+    window.frame = windowScene.coordinateSpace.bounds
     window.backgroundColor = .black
     window.rootViewController = vc
     window.makeKeyAndVisible()

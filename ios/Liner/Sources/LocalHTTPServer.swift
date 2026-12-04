@@ -174,7 +174,10 @@ final class LocalHTTPServer {
   }
 
   private func handleClient(_ sock: Int32) {
-    defer { close(sock) }
+    defer {
+      shutdown(sock, SHUT_WR)
+      close(sock)
+    }
     guard let req = readRequest(sock) else { return }
 
     if req.method == "OPTIONS" {
@@ -486,7 +489,11 @@ final class LocalHTTPServer {
       var sent = 0
       while sent < data.count {
         let n = send(sock, base.advanced(by: sent), data.count - sent, 0)
-        if n <= 0 { return false }
+        if n < 0 {
+          if errno == EINTR || errno == EAGAIN { continue }
+          return false
+        }
+        if n == 0 { return false }
         sent += n
       }
       return true

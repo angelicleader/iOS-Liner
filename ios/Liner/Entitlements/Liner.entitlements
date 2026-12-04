@@ -2,11 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Minimal sandbox-compatible entitlements for TrollStore Lite & Dopamine Rootless (iOS 16.7.16).
-	     Keeping the standard app sandbox intact ensures WKWebView's WebContent XPC helper launches cleanly. -->
-	<key>application-identifier</key>
-	<string>LINER00000.com.hkamori.liner</string>
-	<key>get-task-allow</key>
+	<!-- Clean sandboxed user-app entitlements for TrollStore Lite (.ipa) on iOS 16.7.16. -->
+	<key>com.apple.private.security.container-required</key>
 	<true/>
 </dict>
 </plist>

@@ -27,7 +27,7 @@ mkdir -p "$STAGE_DIR/var/jb/Applications"
 cp -R "$APP_PATH" "$STAGE_DIR/var/jb/Applications/Liner.app"
 rm -rf "$STAGE_DIR/var/jb/Applications/Liner.app/embedded.mobileprovision"
 
-ENTITLEMENTS="$IOS_DIR/Liner/Entitlements/Liner.entitlements"
+ENTITLEMENTS="$IOS_DIR/Liner/Entitlements/Liner-rootless.entitlements"
 if command -v ldid >/dev/null 2>&1; then
   ldid -S"$ENTITLEMENTS" "$STAGE_DIR/var/jb/Applications/Liner.app/Liner"
 elif command -v codesign >/dev/null 2>&1; then
@@ -42,8 +42,8 @@ Architecture: iphoneos-arm64
 Description: Liner Music Player for iOS (Dopamine Rootless / iOS 16+) — syllable-synced lyrics, dynamic Kawarp visuals, official Liner backend.
 Maintainer: Liner iOS Fork
 Author: hkamori / iOS Fork
-Section: Multimedia
-Depends: firmware (>= 16.0)
+Section: Applications
+Depends: firmware (>= 16.0), uikittools (>= 2.1.2)
 EOF
 
 cat > "$STAGE_DIR/DEBIAN/postinst" <<'EOF'

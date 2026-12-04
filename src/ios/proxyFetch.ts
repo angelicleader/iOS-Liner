@@ -136,59 +136,67 @@ export function installIosNetworkProxy(): void {
 
   // Route HTMLAudioElement remote streams through the localhost Range proxy
   // so <audio crossOrigin="anonymous"> + WebAudio EQ/PitchShifter never fail CORS on iOS 16.
-  const audioSrcDesc = Object.getOwnPropertyDescriptor(
-    HTMLMediaElement.prototype,
-    "src",
-  );
-  if (audioSrcDesc?.set && audioSrcDesc.get) {
-    Object.defineProperty(HTMLMediaElement.prototype, "src", {
-      configurable: true,
-      enumerable: true,
-      get() {
-        return audioSrcDesc.get!.call(this);
-      },
-      set(value: string) {
-        if (typeof value === "string") {
-          if (value.startsWith("liner-local://")) {
-            audioSrcDesc.set!.call(this, rewriteLocalProtocolUrl(value));
-            return;
+  try {
+    const audioSrcDesc = Object.getOwnPropertyDescriptor(
+      HTMLMediaElement.prototype,
+      "src",
+    );
+    if (audioSrcDesc?.configurable && audioSrcDesc.set && audioSrcDesc.get) {
+      Object.defineProperty(HTMLMediaElement.prototype, "src", {
+        configurable: true,
+        enumerable: true,
+        get() {
+          return audioSrcDesc.get!.call(this);
+        },
+        set(value: string) {
+          if (typeof value === "string") {
+            if (value.startsWith("liner-local://")) {
+              audioSrcDesc.set!.call(this, rewriteLocalProtocolUrl(value));
+              return;
+            }
+            if (shouldProxyUrl(value)) {
+              audioSrcDesc.set!.call(this, toIosProxyUrl(value));
+              return;
+            }
           }
-          if (shouldProxyUrl(value)) {
-            audioSrcDesc.set!.call(this, toIosProxyUrl(value));
-            return;
-          }
-        }
-        audioSrcDesc.set!.call(this, value);
-      },
-    });
+          audioSrcDesc.set!.call(this, value);
+        },
+      });
+    }
+  } catch {
+    // Non-fatal if WebKit marks prototype src non-configurable
   }
 
   // Route crossOrigin images (used by Kawarp WebGL shader & cover palette extraction)
   // through the localhost CORS proxy so WebGL texImage2D never throws SecurityError.
-  const imgSrcDesc = Object.getOwnPropertyDescriptor(
-    HTMLImageElement.prototype,
-    "src",
-  );
-  if (imgSrcDesc?.set && imgSrcDesc.get) {
-    Object.defineProperty(HTMLImageElement.prototype, "src", {
-      configurable: true,
-      enumerable: true,
-      get() {
-        return imgSrcDesc.get!.call(this);
-      },
-      set(value: string) {
-        if (typeof value === "string") {
-          if (value.startsWith("liner-local://")) {
-            imgSrcDesc.set!.call(this, rewriteLocalProtocolUrl(value));
-            return;
+  try {
+    const imgSrcDesc = Object.getOwnPropertyDescriptor(
+      HTMLImageElement.prototype,
+      "src",
+    );
+    if (imgSrcDesc?.configurable && imgSrcDesc.set && imgSrcDesc.get) {
+      Object.defineProperty(HTMLImageElement.prototype, "src", {
+        configurable: true,
+        enumerable: true,
+        get() {
+          return imgSrcDesc.get!.call(this);
+        },
+        set(value: string) {
+          if (typeof value === "string") {
+            if (value.startsWith("liner-local://")) {
+              imgSrcDesc.set!.call(this, rewriteLocalProtocolUrl(value));
+              return;
+            }
+            if (this.crossOrigin && shouldProxyUrl(value)) {
+              imgSrcDesc.set!.call(this, toIosProxyUrl(value));
+              return;
+            }
           }
-          if (this.crossOrigin && shouldProxyUrl(value)) {
-            imgSrcDesc.set!.call(this, toIosProxyUrl(value));
-            return;
-          }
-        }
-        imgSrcDesc.set!.call(this, value);
-      },
-    });
+          imgSrcDesc.set!.call(this, value);
+        },
+      });
+    }
+  } catch {
+    // Non-fatal if WebKit marks prototype src non-configurable
   }
 }

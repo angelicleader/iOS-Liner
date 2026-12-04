@@ -19,6 +19,17 @@ final class WebViewController: UIViewController,
   private var currentStatusBarStyle: UIStatusBarStyle = .lightContent
   private var pendingDeeplinks: [(type: String, id: String)] = []
   private var pageLoaded = false
+  private var appReady = false
+  private var serverStartError: String?
+  private var wwwIndexExists = false
+  private var webProcessCrashCount = 0
+  private var bootErrors: [String] = []
+  private var bootWatchdog: DispatchWorkItem?
+
+  private let loadingOverlay = UIView()
+  private let spinner = UIActivityIndicatorView(style: .large)
+  private let diagnosticOverlay = UIView()
+  private let diagnosticTextView = UITextView()
 
   override var preferredStatusBarStyle: UIStatusBarStyle {
     currentStatusBarStyle
@@ -32,10 +43,12 @@ final class WebViewController: UIViewController,
     setupNowPlaying()
     setupAudioSessionObservers()
     setupWebView()
+    setupOverlays()
     loadApp()
   }
 
   deinit {
+    bootWatchdog?.cancel()
     NotificationCenter.default.removeObserver(self)
     localServer?.stop()
   }
@@ -45,10 +58,13 @@ final class WebViewController: UIViewController,
   private func startLocalServer() {
     let wwwUrl = Bundle.main.resourceURL?.appendingPathComponent("www", isDirectory: true)
       ?? Bundle.main.bundleURL.appendingPathComponent("www", isDirectory: true)
+    let indexFile = wwwUrl.appendingPathComponent("index.html")
+    wwwIndexExists = FileManager.default.fileExists(atPath: indexFile.path)
     localServer = LocalHTTPServer(wwwRoot: wwwUrl)
     do {
       try localServer.start(preferredPort: 47821)
     } catch {
+      serverStartError = error.localizedDescription
       NSLog("[Liner] Failed to start localhost server: %@", error.localizedDescription)
     }
   }
@@ -111,6 +127,30 @@ final class WebViewController: UIViewController,
     let contentController = WKUserContentController()
     contentController.add(self, name: "linerIos")
 
+    // Mitigate iOS 16 WebKit SharedWorker hang & capture early JS boot errors before React mounts
+    let guardScript = """
+    try { delete window.SharedWorker; } catch (e) {}
+    window.addEventListener('error', function(ev) {
+      try {
+        var msg = (ev && ev.message) || 'Unknown JS error';
+        var src = (ev && ev.filename) ? (' @ ' + ev.filename + ':' + ev.lineno + ':' + ev.colno) : '';
+        window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.linerIos &&
+          window.webkit.messageHandlers.linerIos.postMessage({ action: 'bootError', message: 'JS error: ' + msg + src });
+      } catch (_) {}
+    });
+    window.addEventListener('unhandledrejection', function(ev) {
+      try {
+        var r = ev && ev.reason;
+        var msg = (r && (r.stack || r.message)) ? String(r.stack || r.message) : String(r);
+        window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.linerIos &&
+          window.webkit.messageHandlers.linerIos.postMessage({ action: 'bootError', message: 'Unhandled rejection: ' + msg });
+      } catch (_) {}
+    });
+    """
+    contentController.addUserScript(
+      WKUserScript(source: guardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+    )
+
     // Inject synchronous iOS native bootstrap configuration before any JS runs
     let bootstrapDict: [String: Any] = [
       "port": Int(localServer.port),
@@ -132,10 +172,10 @@ final class WebViewController: UIViewController,
 
     config.userContentController = contentController
 
-    webView = WKWebView(frame: view.bounds, configuration: config)
-    webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    webView = WKWebView(frame: .zero, configuration: config)
+    webView.translatesAutoresizingMaskIntoConstraints = false
     webView.backgroundColor = .black
-    webView.isOpaque = true
+    webView.isOpaque = false
     webView.scrollView.backgroundColor = .black
     webView.scrollView.bounces = false
     webView.scrollView.contentInsetAdjustmentBehavior = .never
@@ -146,10 +186,185 @@ final class WebViewController: UIViewController,
     }
 
     view.addSubview(webView)
+    NSLayoutConstraint.activate([
+      webView.topAnchor.constraint(equalTo: view.topAnchor),
+      webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+    ])
+  }
+
+  private func setupOverlays() {
+    // Launch spinner (auto-dismisses once React signals appReady or page loads)
+    loadingOverlay.translatesAutoresizingMaskIntoConstraints = false
+    loadingOverlay.backgroundColor = .black
+    spinner.translatesAutoresizingMaskIntoConstraints = false
+    spinner.color = UIColor(red: 0.86, green: 0.96, blue: 0.79, alpha: 1.0)
+    spinner.startAnimating()
+    loadingOverlay.addSubview(spinner)
+    view.addSubview(loadingOverlay)
+
+    NSLayoutConstraint.activate([
+      loadingOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+      loadingOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      loadingOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      loadingOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      spinner.centerXAnchor.constraint(equalTo: loadingOverlay.centerXAnchor),
+      spinner.centerYAnchor.constraint(equalTo: loadingOverlay.centerYAnchor),
+    ])
+
+    // Diagnostic overlay (hidden unless boot fails or times out)
+    diagnosticOverlay.translatesAutoresizingMaskIntoConstraints = false
+    diagnosticOverlay.backgroundColor = UIColor(white: 0.05, alpha: 0.98)
+    diagnosticOverlay.isHidden = true
+
+    let titleLabel = UILabel()
+    titleLabel.translatesAutoresizingMaskIntoConstraints = false
+    titleLabel.text = "Liner iOS — Boot Diagnostics"
+    titleLabel.textColor = UIColor(red: 0.86, green: 0.96, blue: 0.79, alpha: 1.0)
+    titleLabel.font = .boldSystemFont(ofSize: 17)
+
+    diagnosticTextView.translatesAutoresizingMaskIntoConstraints = false
+    diagnosticTextView.backgroundColor = UIColor(white: 0.1, alpha: 1.0)
+    diagnosticTextView.textColor = .white
+    diagnosticTextView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+    diagnosticTextView.isEditable = false
+    diagnosticTextView.layer.cornerRadius = 10
+    diagnosticTextView.textContainerInset = UIEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+
+    let reloadBtn = UIButton(type: .system)
+    reloadBtn.translatesAutoresizingMaskIntoConstraints = false
+    reloadBtn.setTitle("Reload", for: .normal)
+    reloadBtn.backgroundColor = UIColor(red: 0.86, green: 0.96, blue: 0.79, alpha: 1.0)
+    reloadBtn.setTitleColor(.black, for: .normal)
+    reloadBtn.titleLabel?.font = .boldSystemFont(ofSize: 15)
+    reloadBtn.layer.cornerRadius = 10
+    reloadBtn.addTarget(self, action: #selector(handleReloadTap), for: .touchUpInside)
+
+    let copyBtn = UIButton(type: .system)
+    copyBtn.translatesAutoresizingMaskIntoConstraints = false
+    copyBtn.setTitle("Copy Log", for: .normal)
+    copyBtn.backgroundColor = UIColor(white: 0.2, alpha: 1.0)
+    copyBtn.setTitleColor(.white, for: .normal)
+    copyBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
+    copyBtn.layer.cornerRadius = 10
+    copyBtn.addTarget(self, action: #selector(handleCopyLogTap), for: .touchUpInside)
+
+    let btnStack = UIStackView(arrangedSubviews: [reloadBtn, copyBtn])
+    btnStack.translatesAutoresizingMaskIntoConstraints = false
+    btnStack.axis = .horizontal
+    btnStack.spacing = 10
+    btnStack.distribution = .fillEqually
+
+    diagnosticOverlay.addSubview(titleLabel)
+    diagnosticOverlay.addSubview(diagnosticTextView)
+    diagnosticOverlay.addSubview(btnStack)
+    view.addSubview(diagnosticOverlay)
+
+    NSLayoutConstraint.activate([
+      diagnosticOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+      diagnosticOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      diagnosticOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      diagnosticOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+      titleLabel.topAnchor.constraint(equalTo: diagnosticOverlay.safeAreaLayoutGuide.topAnchor, constant: 16),
+      titleLabel.leadingAnchor.constraint(equalTo: diagnosticOverlay.leadingAnchor, constant: 16),
+      titleLabel.trailingAnchor.constraint(equalTo: diagnosticOverlay.trailingAnchor, constant: -16),
+
+      diagnosticTextView.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+      diagnosticTextView.leadingAnchor.constraint(equalTo: diagnosticOverlay.leadingAnchor, constant: 16),
+      diagnosticTextView.trailingAnchor.constraint(equalTo: diagnosticOverlay.trailingAnchor, constant: -16),
+      diagnosticTextView.bottomAnchor.constraint(equalTo: btnStack.topAnchor, constant: -12),
+
+      btnStack.leadingAnchor.constraint(equalTo: diagnosticOverlay.leadingAnchor, constant: 16),
+      btnStack.trailingAnchor.constraint(equalTo: diagnosticOverlay.trailingAnchor, constant: -16),
+      btnStack.bottomAnchor.constraint(equalTo: diagnosticOverlay.safeAreaLayoutGuide.bottomAnchor, constant: -16),
+      btnStack.heightAnchor.constraint(equalToConstant: 44),
+    ])
+  }
+
+  @objc private func handleReloadTap() {
+    diagnosticOverlay.isHidden = true
+    loadingOverlay.isHidden = false
+    loadingOverlay.alpha = 1
+    spinner.startAnimating()
+    bootErrors.removeAll()
+    appReady = false
+    pageLoaded = false
+    loadApp()
+  }
+
+  @objc private func handleCopyLogTap() {
+    UIPasteboard.general.string = diagnosticTextView.text
+  }
+
+  private func hideLoadingOverlay() {
+    guard !loadingOverlay.isHidden else { return }
+    UIView.animate(withDuration: 0.2, animations: {
+      self.loadingOverlay.alpha = 0
+    }, completion: { _ in
+      self.loadingOverlay.isHidden = true
+      self.spinner.stopAnimating()
+    })
+  }
+
+  private func showDiagnostic(reason: String) {
+    DispatchQueue.main.async {
+      self.bootWatchdog?.cancel()
+      self.hideLoadingOverlay()
+      let bundlePath = Bundle.main.bundlePath
+      let lines: [String] = [
+        "Reason: \(reason)",
+        "iOS: \(UIDevice.current.systemVersion) (\(UIDevice.current.model))",
+        "Bundle: \(bundlePath)",
+        "www/index.html exists: \(self.wwwIndexExists)",
+        "LocalHTTPServer port: \(self.localServer?.port ?? 0)",
+        "Server start error: \(self.serverStartError ?? "none")",
+        "Page loaded: \(self.pageLoaded), App ready: \(self.appReady)",
+        "WebContent crashes: \(self.webProcessCrashCount)",
+        "",
+        "Captured errors:",
+      ] + (self.bootErrors.isEmpty ? ["(none)"] : self.bootErrors)
+      self.diagnosticTextView.text = lines.joined(separator: "\n")
+      self.diagnosticOverlay.isHidden = false
+    }
   }
 
   private func loadApp() {
-    guard let url = URL(string: "http://127.0.0.1:\(localServer.port)/") else { return }
+    bootWatchdog?.cancel()
+    if let err = serverStartError {
+      showDiagnostic(reason: "LocalHTTPServer failed to start: \(err)")
+      return
+    }
+    if localServer.port == 0 {
+      showDiagnostic(reason: "LocalHTTPServer port is 0")
+      return
+    }
+    if !wwwIndexExists {
+      showDiagnostic(reason: "Bundled web app (www/index.html) is missing inside Liner.app")
+      return
+    }
+    guard let url = URL(string: "http://127.0.0.1:\(localServer.port)/") else {
+      showDiagnostic(reason: "Invalid localhost URL")
+      return
+    }
+
+    let watchdog = DispatchWorkItem { [weak self] in
+      guard let self = self, !self.appReady else { return }
+      self.webView.evaluateJavaScript("document.getElementById('root')?.innerHTML.length ?? -1") { val, err in
+        let rootLen = (val as? NSNumber)?.intValue ?? -1
+        if rootLen > 0 {
+          self.appReady = true
+          self.hideLoadingOverlay()
+          return
+        }
+        let evalErr = err.map { " (eval error: \($0.localizedDescription))" } ?? ""
+        self.showDiagnostic(reason: "UI did not render within 10s (rootLen=\(rootLen))\(evalErr)")
+      }
+    }
+    bootWatchdog = watchdog
+    DispatchQueue.main.asyncAfter(deadline: .now() + 10.0, execute: watchdog)
+
     webView.load(URLRequest(url: url))
   }
 
@@ -225,6 +440,28 @@ final class WebViewController: UIViewController,
     }
   }
 
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    bootErrors.append("didFailProvisionalNavigation: \(error.localizedDescription)")
+    showDiagnostic(reason: "Failed to load local app: \(error.localizedDescription)")
+  }
+
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    bootErrors.append("didFail: \(error.localizedDescription)")
+    if !appReady {
+      showDiagnostic(reason: "Navigation failed: \(error.localizedDescription)")
+    }
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    webProcessCrashCount += 1
+    bootErrors.append("WKWebView WebContent process terminated (#\(webProcessCrashCount))")
+    if webProcessCrashCount <= 2 {
+      webView.reload()
+    } else {
+      showDiagnostic(reason: "WebKit WebContent process crashed repeatedly (check entitlements / tweak injection in Choicy)")
+    }
+  }
+
   func webView(
     _ webView: WKWebView,
     createWebViewWith configuration: WKWebViewConfiguration,
@@ -243,10 +480,17 @@ final class WebViewController: UIViewController,
         UIApplication.shared.open(url, options: [:], completionHandler: nil)
         return
       }
-      let safari = SFSafariViewController(url: url)
-      safari.preferredControlTintColor = UIColor(red: 0.86, green: 0.96, blue: 0.79, alpha: 1.0)
-      safari.dismissButtonStyle = .close
-      self.present(safari, animated: true, completion: nil)
+      let presentSafari = {
+        let safari = SFSafariViewController(url: url)
+        safari.preferredControlTintColor = UIColor(red: 0.86, green: 0.96, blue: 0.79, alpha: 1.0)
+        safari.dismissButtonStyle = .close
+        self.present(safari, animated: true, completion: nil)
+      }
+      if self.presentedViewController != nil {
+        self.dismiss(animated: false, completion: presentSafari)
+      } else {
+        presentSafari()
+      }
     }
   }
 
@@ -258,6 +502,19 @@ final class WebViewController: UIViewController,
     let requestId = body["requestId"] as? String
 
     switch action {
+    case "appReady":
+      appReady = true
+      bootWatchdog?.cancel()
+      diagnosticOverlay.isHidden = true
+      hideLoadingOverlay()
+
+    case "bootError":
+      let msg = (body["message"] as? String) ?? "Unknown boot error"
+      bootErrors.append(msg)
+      if !appReady {
+        showDiagnostic(reason: msg)
+      }
+
     case "setTheme":
       let isLight = (body["theme"] as? String) == "light"
       currentStatusBarStyle = isLight ? .darkContent : .lightContent

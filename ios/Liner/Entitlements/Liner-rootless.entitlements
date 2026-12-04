@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Dopamine Rootless (/var/jb/Applications/Liner.app) entitlements for iOS 16.7.16.
+	     container-required ensures MobileInstallation/containermanagerd provides a real
+	     Data Container for WKWebsiteDataStore/IndexedDB, while runningboard.assertions.webkit
+	     prevents WebKit WebContent XPC child processes from being killed on launch. -->
+	<key>platform-application</key>
+	<true/>
+	<key>com.apple.private.security.container-required</key>
+	<true/>
+	<key>com.apple.runningboard.assertions.webkit</key>
+	<true/>
+</dict>
+</plist>
