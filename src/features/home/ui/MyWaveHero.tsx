@@ -85,7 +85,7 @@ const waveTitleBaseStyle: React.CSSProperties = {
   fontWeight: 771,
   fontVariationSettings:
     "'wght' 771, 'GRAD' 0, 'XOPQ' 100, 'wdth' 151, 'opsz' 144",
-  lineHeight: 0.93,
+  lineHeight: 1.08,
   letterSpacing: "-0.01em",
 };
 
@@ -248,15 +248,20 @@ function MyWaveHero() {
   return (
     <section
       aria-label={`${line1} ${line2}`}
-      className="relative flex items-center justify-between gap-[24px] px-[24px] pt-[24px] pb-[14px] select-none"
+      className="relative flex items-center justify-between gap-[16px] sm:gap-[24px] px-[16px] sm:px-[24px] pt-[16px] sm:pt-[24px] pb-[14px] select-none"
     >
       <div className="relative z-1 flex flex-col items-start">
         <h1
           className="m-0 flex flex-col items-start"
           style={waveTitleBaseStyle}
         >
-          <span className="text-[50px] text-text-primary">{line1}</span>
-          <span className="text-[80px]" style={{ color: BRAND_ACCENT }}>
+          <span className="text-[38px] sm:text-[50px] text-text-primary">
+            {line1}
+          </span>
+          <span
+            className="-mt-[6px] sm:-mt-[10px] text-[60px] sm:text-[80px]"
+            style={{ color: BRAND_ACCENT }}
+          >
             {line2}
           </span>
         </h1>
@@ -320,7 +325,7 @@ function MyWaveHero() {
         </div>
       </div>
 
-      <div className="absolute right-[24px] inset-y-0 aspect-[1.85/1] h-full max-w-[56%]">
+      <div className="absolute right-[12px] sm:right-[24px] inset-y-0 aspect-[1.85/1] h-full max-w-[54%] sm:max-w-[56%]">
         <button
           type="button"
           aria-label={
@@ -345,7 +350,7 @@ function MyWaveHero() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute left-1/2 top-full -mt-[2px] z-20 flex h-[30px] -translate-x-1/2 items-center whitespace-nowrap rounded-control border border-border-primary bg-bg-elevated px-3 text-body font-medium leading-none text-text-primary select-none [[data-cover-glow=on]_&]:border-0 [[data-cover-glow=on]_&]:bg-white/60 dark:[[data-cover-glow=on]_&]:bg-black/45 [[data-cover-glow=on]_&]:backdrop-blur-[24px] [[data-cover-glow=on]_&]:backdrop-saturate-150"
+              className="absolute right-0 sm:right-auto sm:left-1/2 top-full -mt-[2px] z-20 flex h-[30px] sm:-translate-x-1/2 items-center whitespace-nowrap rounded-control border border-border-primary bg-bg-elevated px-3 text-body font-medium leading-none text-text-primary select-none [[data-cover-glow=on]_&]:border-0 [[data-cover-glow=on]_&]:bg-white/60 dark:[[data-cover-glow=on]_&]:bg-black/45 [[data-cover-glow=on]_&]:backdrop-blur-[24px] [[data-cover-glow=on]_&]:backdrop-saturate-150"
               style={{ textRendering: "geometricPrecision" }}
             >
               <svg

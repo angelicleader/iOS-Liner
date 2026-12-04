@@ -39,12 +39,12 @@ function DailyMixesSection({
   const accentWord = spaceIdx > 0 ? fullTitle.slice(spaceIdx + 1) : "";
 
   return (
-    <div className="flex flex-col pt-[22px]">
+    <div className="flex flex-col pt-[16px] sm:pt-[22px]">
       <div
-        className={`${headingMarginTop} px-[24px] flex items-center justify-between`}
+        className={`${headingMarginTop} px-[16px] sm:px-[24px] flex items-center justify-between`}
       >
         <h2
-          className="font-roboto-flex-heading text-text-primary text-[34px] m-0 leading-none tracking-tight"
+          className="font-roboto-flex-heading text-text-primary text-[26px] sm:text-[34px] m-0 leading-none tracking-tight"
           style={headingStyle}
         >
           <span>{leadWord}</span>
@@ -59,7 +59,7 @@ function DailyMixesSection({
         </h2>
       </div>
 
-      <ScrollableRow className="flex gap-[28px] px-[24px] mt-[22px] overflow-x-auto pb-[2px]">
+      <ScrollableRow className="flex gap-[14px] sm:gap-[28px] px-[16px] sm:px-[24px] mt-[14px] sm:mt-[22px] overflow-x-auto pb-[2px]">
         {mixes.map((mix, index) => (
           <DailyMixCard
             key={`daily-mix-${mix.id}-${index}`}

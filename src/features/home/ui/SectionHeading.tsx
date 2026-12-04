@@ -33,11 +33,13 @@ export function SectionHeading({
   const accentWord = spaceIdx > 0 ? title.slice(spaceIdx + 1) : "";
 
   return (
-    <div className={`${marginTop} px-[24px] flex items-center justify-between`}>
-      <div className="flex flex-col gap-0.5">
+    <div
+      className={`${marginTop} px-[16px] sm:px-[24px] flex items-center justify-between`}
+    >
+      <div className="flex flex-col gap-0.5 min-w-0">
         <div className="flex items-center gap-2.5">
           <h2
-            className="font-roboto-flex-heading text-text-primary text-[30px] m-0 leading-none tracking-tight"
+            className="font-roboto-flex-heading text-text-primary text-[24px] sm:text-[30px] m-0 leading-[1.08] tracking-tight"
             style={headingStyle}
           >
             <span>{leadWord}</span>

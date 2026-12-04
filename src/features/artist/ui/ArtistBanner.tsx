@@ -149,7 +149,7 @@ export default function ArtistBanner({
   return (
     <section
       data-no-window-drag
-      className="relative flex min-h-[340px] w-full min-w-0 flex-col justify-end overflow-hidden"
+      className="relative flex min-h-[250px] sm:min-h-[340px] w-full min-w-0 flex-col justify-end overflow-hidden"
     >
       <div
         className={`pointer-events-none absolute inset-0 overflow-hidden ${imageUrl ? "" : "bg-bg-elevated"}`}
@@ -212,11 +212,13 @@ export default function ArtistBanner({
         </>
       ) : null}
 
-      <div className="relative flex min-w-0 flex-col px-[24px] pb-[20px]">
+      <div className="relative flex min-w-0 flex-col px-[16px] sm:px-[24px] pb-[16px] sm:pb-[20px]">
         <div className="min-w-0">{title}</div>
         {subtitle && <div className="mt-[6px] min-w-0">{subtitle}</div>}
         {actions && (
-          <div className="mt-[16px] flex items-center gap-[8px]">{actions}</div>
+          <div className="mt-[14px] sm:mt-[16px] flex flex-wrap items-center gap-[8px]">
+            {actions}
+          </div>
         )}
       </div>
     </section>

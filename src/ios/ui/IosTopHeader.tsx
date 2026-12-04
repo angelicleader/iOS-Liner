@@ -15,7 +15,7 @@ function IosTopHeader() {
   return (
     <header
       className={cn(
-        "relative z-[45] flex w-full shrink-0 items-center justify-between px-[12px] pb-[6px]",
+        "relative z-[45] flex w-full shrink-0 items-center justify-between px-[16px] pb-[6px]",
         "ios-pt-safe bg-transparent select-none",
       )}
     >

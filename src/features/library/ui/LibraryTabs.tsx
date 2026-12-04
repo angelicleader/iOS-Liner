@@ -21,7 +21,10 @@ export default function LibraryTabs({ activeTab, onChange }: LibraryTabsProps) {
   };
 
   return (
-    <div className="flex items-center gap-[8px]" role="tablist">
+    <div
+      className="flex max-w-full items-center gap-[6px] sm:gap-[8px] overflow-x-auto pb-[2px]"
+      role="tablist"
+    >
       {tabs.map((tab) => {
         const isActive = tab === activeTab;
         return (
@@ -31,7 +34,7 @@ export default function LibraryTabs({ activeTab, onChange }: LibraryTabsProps) {
             aria-selected={isActive}
             onClick={() => onChange(tab)}
             variant={isActive ? "primary" : "secondary"}
-            className={`${HERO_BUTTON_CLASS} px-[16px] ${
+            className={`${HERO_BUTTON_CLASS} shrink-0 px-[12px] sm:px-[16px] ${
               isActive ? "" : `${HERO_GLASS_BUTTON_CLASS} text-text-primary`
             }`}
           >

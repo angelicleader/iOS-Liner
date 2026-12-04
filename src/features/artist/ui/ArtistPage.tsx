@@ -329,7 +329,7 @@ function ArtistContent() {
                   alt={data.title}
                   title={
                     <div className="flex items-center gap-[8px] min-w-0">
-                      <h1 className="font-roboto-flex-heading m-0 text-[48px] leading-[1.05] tracking-[-0.03em] text-text-primary line-clamp-1">
+                      <h1 className="font-roboto-flex-heading m-0 text-[32px] sm:text-[48px] leading-[1.08] sm:leading-[1.05] tracking-[-0.03em] text-text-primary line-clamp-2 sm:line-clamp-1">
                         {data.title}
                       </h1>
                       {data.verified ? <VerifiedBadge /> : null}
@@ -419,7 +419,7 @@ function ArtistContent() {
                 />
               </div>
 
-              <div className="relative z-10 px-[24px] pt-[28px]">
+              <div className="relative z-10 px-[16px] sm:px-[24px] pt-[20px] sm:pt-[28px]">
                 <div className="flex flex-col gap-[40px]">
                   <section id="artist-tracks-section">
                     <div className="flex items-center justify-between mb-[16px]">

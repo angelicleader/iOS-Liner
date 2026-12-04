@@ -144,7 +144,7 @@ function LikesPlaylistCard({
 }
 
 // one rhythm for the page: 24px around it and between the controls and the items
-const PAGE_HEADER_CLASS = "px-[24px] pt-[24px]";
+const PAGE_HEADER_CLASS = "px-[16px] pt-[12px] sm:px-[24px] sm:pt-[24px]";
 
 function OnlineLibraryPage() {
   const navigate = useNavigate();
@@ -406,7 +406,7 @@ function OnlineLibraryPage() {
           {/* no visible title: the tabs open the page; screen readers still get its name */}
           <h1 className="sr-only">{t("library.title")}</h1>
 
-          <div className="flex flex-wrap items-center justify-between gap-[12px]">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-[10px] sm:gap-[12px]">
             <LibraryTabs activeTab={activeTab} onChange={setActiveTab} />
             <LibraryControls
               activeTab={activeTab}
@@ -428,7 +428,7 @@ function OnlineLibraryPage() {
         </header>
 
         {/* the grid and the list end with their own 24px */}
-        <div className="px-[24px] pt-[24px]">
+        <div className="px-[16px] pt-[16px] sm:px-[24px] sm:pt-[24px]">
           {activeTab === "playlists" && playlistsError ? (
             <div className="mb-[16px] text-caption text-accent-secondary">
               {t("playlist.error_loading")}

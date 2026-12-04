@@ -27,7 +27,7 @@ const mixLabelStyle: React.CSSProperties = {
   fontFamily: "var(--font-roboto-flex), sans-serif",
   fontWeight: 649,
   fontVariationSettings: mixLabelVariation(100),
-  lineHeight: 0.8,
+  lineHeight: 0.96,
   letterSpacing: "-0.04em",
 };
 
@@ -207,13 +207,13 @@ function DailyMixCover({
       </svg>
 
       <div
-        className="absolute bottom-[8px] left-[10px] flex flex-col text-white text-[44px] pointer-events-none select-none"
+        className="absolute bottom-[8px] left-[10px] flex flex-col pt-[4px] text-white text-[38px] sm:text-[44px] pointer-events-none select-none"
         style={mixLabelStyle}
       >
         {isRu ? (
           <>
             <span>МИ</span>
-            <span>
+            <span className="-mt-[6px]">
               К
               <span
                 className="inline-block origin-left"
@@ -229,7 +229,7 @@ function DailyMixCover({
       </div>
 
       <span
-        className="absolute bottom-[8px] right-[10px] text-white text-[46px] pointer-events-none select-none"
+        className="absolute bottom-[8px] right-[10px] pt-[4px] text-white text-[40px] sm:text-[46px] pointer-events-none select-none"
         style={mixNumberStyle}
       >
         {mixNumber}

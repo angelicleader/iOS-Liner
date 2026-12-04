@@ -43,14 +43,14 @@ export default function LibraryControls({
     artists: t("library.search_artists"),
   };
 
-  const iconButtonClass = `${HERO_BUTTON_CLASS} ${HERO_GLASS_BUTTON_CLASS} !w-[52px] !p-0 text-text-primary`;
+  const iconButtonClass = `${HERO_BUTTON_CLASS} ${HERO_GLASS_BUTTON_CLASS} !w-[36px] sm:!w-[52px] !p-0 text-text-primary`;
 
   return (
-    <div className="flex flex-wrap items-center gap-[8px]">
+    <div className="flex w-full sm:w-auto flex-wrap items-center gap-[8px]">
       <div
         role="search"
         data-no-window-drag
-        className={`flex h-[32px] w-[220px] items-center gap-[8px] rounded-[9px] px-[10px] text-text-primary ${HERO_GLASS_CLASS}`}
+        className={`flex h-[32px] min-w-[150px] flex-1 sm:flex-none sm:w-[220px] items-center gap-[8px] rounded-[9px] px-[10px] text-text-primary ${HERO_GLASS_CLASS}`}
       >
         <Search2Line size={16} className="shrink-0 text-text-secondary" />
         <input
@@ -82,43 +82,49 @@ export default function LibraryControls({
         )}
       </div>
 
-      <Button
-        variant="secondary"
-        data-no-tooltip="true"
-        aria-label={t("library.view_grid")}
-        aria-pressed={viewMode === "grid"}
-        onClick={() => onViewModeChange("grid")}
-        className={`${iconButtonClass} ${
-          viewMode === "grid"
-            ? ""
-            : "!text-text-tertiary hover:!text-text-primary"
-        }`}
-      >
-        {viewMode === "grid" ? <GridFill size={16} /> : <GridLine size={16} />}
-      </Button>
-      <Button
-        variant="secondary"
-        data-no-tooltip="true"
-        aria-label={t("library.view_list")}
-        aria-pressed={viewMode === "list"}
-        onClick={() => onViewModeChange("list")}
-        className={`${iconButtonClass} ${
-          viewMode === "list"
-            ? ""
-            : "!text-text-tertiary hover:!text-text-primary"
-        }`}
-      >
-        {viewMode === "list" ? (
-          <ListCheckFill size={16} />
-        ) : (
-          <ListCheckLine size={16} />
-        )}
-      </Button>
+      <div className="flex shrink-0 items-center gap-[6px] sm:gap-[8px]">
+        <Button
+          variant="secondary"
+          data-no-tooltip="true"
+          aria-label={t("library.view_grid")}
+          aria-pressed={viewMode === "grid"}
+          onClick={() => onViewModeChange("grid")}
+          className={`${iconButtonClass} ${
+            viewMode === "grid"
+              ? ""
+              : "!text-text-tertiary hover:!text-text-primary"
+          }`}
+        >
+          {viewMode === "grid" ? (
+            <GridFill size={16} />
+          ) : (
+            <GridLine size={16} />
+          )}
+        </Button>
+        <Button
+          variant="secondary"
+          data-no-tooltip="true"
+          aria-label={t("library.view_list")}
+          aria-pressed={viewMode === "list"}
+          onClick={() => onViewModeChange("list")}
+          className={`${iconButtonClass} ${
+            viewMode === "list"
+              ? ""
+              : "!text-text-tertiary hover:!text-text-primary"
+          }`}
+        >
+          {viewMode === "list" ? (
+            <ListCheckFill size={16} />
+          ) : (
+            <ListCheckLine size={16} />
+          )}
+        </Button>
+      </div>
       {onCreatePlaylist && (
         <Button
           variant="primary"
           onClick={onCreatePlaylist}
-          className={`${HERO_BUTTON_CLASS} px-[16px]`}
+          className={`${HERO_BUTTON_CLASS} w-full sm:w-auto px-[16px]`}
           title={t("library.create_playlist")}
         >
           <AddLine size={16} />

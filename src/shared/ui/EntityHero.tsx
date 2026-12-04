@@ -3,7 +3,7 @@ import { cn } from "@/shared/lib";
 import ScrollableText from "./ScrollableText";
 
 export const HERO_TITLE_CLASS =
-  "font-roboto-flex-heading m-0 text-[30px] leading-[1.15] text-text-primary line-clamp-1";
+  "font-roboto-flex-heading m-0 text-[24px] sm:text-[30px] leading-[1.15] text-text-primary line-clamp-2 sm:line-clamp-1";
 
 const HERO_SUBTITLE_TEXT =
   "m-0 text-heading font-[400] leading-[1.3] text-text-secondary";
@@ -32,7 +32,7 @@ export function HeroMeta({ items }: HeroMetaProps) {
   );
   if (visible.length === 0) return null;
   return (
-    <p className="m-0 flex min-w-0 flex-wrap items-center text-label font-[400] leading-[1.3] text-text-secondary select-none">
+    <p className="m-0 flex min-w-0 flex-wrap items-center justify-center sm:justify-start text-label font-[400] leading-[1.3] text-text-secondary select-none">
       {visible.map((item, index) => (
         <Fragment key={index}>
           {index > 0 && (
@@ -80,7 +80,7 @@ export function EntityHero({
 }: EntityHeroProps) {
   return (
     <section
-      className="flex w-full min-w-0 items-stretch gap-[22px]"
+      className="flex w-full min-w-0 flex-col items-center text-center gap-[14px] sm:flex-row sm:items-stretch sm:text-left sm:gap-[22px]"
       data-no-window-drag
     >
       {/* 140px is the text column's natural height (title, subtitle, meta,
@@ -94,23 +94,30 @@ export function EntityHero({
         {cover}
       </div>
 
-      <div className={cn("flex min-w-0 flex-1 flex-col", contentClassName)}>
+      <div
+        className={cn(
+          "flex w-full min-w-0 flex-1 flex-col items-center sm:w-auto sm:items-start",
+          contentClassName,
+        )}
+      >
         {/* the 30px title's line box starts 7px above its capitals in SF Pro,
             so this puts the cap top level with the cover's top edge */}
-        <div className="-mt-[7px] min-w-0">{title}</div>
+        <div className="sm:-mt-[7px] w-full min-w-0">{title}</div>
         {subtitle && <div className="mt-[4px] min-w-0">{subtitle}</div>}
-        {meta && <div className="mt-[10px]">{meta}</div>}
+        {meta && <div className="mt-[8px] sm:mt-[10px]">{meta}</div>}
 
         {(actions || trailingActions) && (
           <div
             className={cn(
               // pinned to the cover's bottom edge, at least 16px under the meta
-              "mt-auto pt-[16px] flex flex-wrap items-center justify-between gap-[12px]",
+              "mt-auto w-full pt-[14px] sm:pt-[16px] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-[10px] sm:gap-[12px]",
               actionsClassName,
             )}
           >
-            <div className="flex items-center gap-[8px]">{actions}</div>
-            <div className="flex items-center gap-[12px]">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-[8px]">
+              {actions}
+            </div>
+            <div className="flex w-full sm:w-auto flex-wrap items-center gap-[8px] sm:gap-[12px]">
               {trailingActions}
             </div>
           </div>

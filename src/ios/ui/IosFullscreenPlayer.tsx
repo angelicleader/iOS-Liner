@@ -323,26 +323,28 @@ export function IosFullscreenPlayer({
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
-            {/* Compact Now Playing Header + Lyrics provider switcher */}
-            <div className="flex shrink-0 items-center justify-between gap-[10px] px-[16px] py-[6px]">
-              <div className="flex min-w-0 items-center gap-[10px]">
-                <div className="relative h-[38px] w-[38px] shrink-0 overflow-hidden rounded-[8px] bg-white/10">
-                  <CrossfadeCover
-                    url={coverUrl || ""}
-                    sizes="38px"
-                    imageClassName="object-cover"
-                  />
-                </div>
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-[14px] font-[600] text-white">
-                    {currentTrack?.title}
-                  </span>
-                  <span className="truncate text-[12px] text-white/65">
-                    {currentTrack?.artists}
-                  </span>
-                </div>
+            {/* Compact Now Playing Header */}
+            <div className="flex shrink-0 items-center gap-[10px] px-[16px] pt-[6px] pb-[4px]">
+              <div className="relative h-[38px] w-[38px] shrink-0 overflow-hidden rounded-[8px] bg-white/10">
+                <CrossfadeCover
+                  url={coverUrl || ""}
+                  sizes="38px"
+                  imageClassName="object-cover"
+                />
               </div>
-              <div className="shrink-0">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-[14px] font-[600] text-white">
+                  {currentTrack?.title}
+                </span>
+                <span className="truncate text-[12px] text-white/65">
+                  {currentTrack?.artists}
+                </span>
+              </div>
+            </div>
+
+            {/* Horizontal glass pill for Lyrics source, Genius, offset & report controls */}
+            <div className="relative z-20 flex shrink-0 items-center justify-center px-[14px] pb-[6px]">
+              <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-y-[2px] rounded-[14px] bg-white/10 px-[6px] py-[3px] backdrop-blur-xl">
                 <LyricsNotchControls hasLyrics={hasLyrics} />
               </div>
             </div>
