@@ -8,7 +8,14 @@ import { markLinerStreamFailed } from "@/shared/media/liner/linerPlayback";
 import { isLocalTrackId } from "@/shared/media/local";
 import { isSavedTrack } from "@/shared/media/saved";
 import { pitchShifter } from "./pitchShifter";
-import { isIosRuntime } from "@/ios/detect";
+import { isIosNativeShell, isIosRuntime } from "@/ios/detect";
+
+type IosPlaybackWindow = Window & {
+  __liner_audio?: HTMLAudioElement;
+  __linerIosAudioInterrupted?: boolean;
+  __linerIosBackgroundTransitionUntil?: number;
+  __linerIosEnsureBackgroundPlayback?: () => void;
+};
 import { FLAT_EQ, isEqActive } from "./equalizer";
 import {
   applyAudioSink,
@@ -104,6 +111,7 @@ export class PlayerRuntime {
   // loaded / cached track fires waiting -> playing within milliseconds, and flipping
   // the status for that re-animated the play / pause button on every seek
   private waitingTimer: ReturnType<typeof setTimeout> | null = null;
+  private isUserPause = false;
   private lastOutputSnapshot: AudioOutputSnapshot | null = null;
   private deviceChangeTimer: ReturnType<typeof setTimeout> | null = null;
   private streamMeta: {
@@ -127,9 +135,7 @@ export class PlayerRuntime {
 
   constructor() {
     const win =
-      typeof window !== "undefined"
-        ? (window as Window & { __liner_audio?: HTMLAudioElement })
-        : null;
+      typeof window !== "undefined" ? (window as IosPlaybackWindow) : null;
     let audio =
       win?.__liner_audio ||
       (typeof document !== "undefined"
@@ -140,15 +146,31 @@ export class PlayerRuntime {
       audio.id = "liner-audio";
       audio.crossOrigin = "anonymous";
       audio.preload = "auto";
+      if (isIosRuntime()) {
+        audio.setAttribute("playsinline", "");
+        audio.setAttribute("webkit-playsinline", "");
+      }
       if (typeof document !== "undefined") {
         document.body.appendChild(audio);
       }
     }
     if (win) {
       win.__liner_audio = audio;
+      if (isIosNativeShell()) {
+        win.__linerIosEnsureBackgroundPlayback = () => {
+          this.ensureIosBackgroundPlayback();
+        };
+      }
     }
     this.audio = audio;
     this.setupAudioListeners(this.audio);
+    if (isIosNativeShell() && typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          setTimeout(() => this.ensureIosBackgroundPlayback(), 100);
+        }
+      });
+    }
 
     const initialVolume = usePlayerStore.getState().volume;
     this.audio.volume = initialVolume;
@@ -264,6 +286,7 @@ export class PlayerRuntime {
   }
 
   private setupMediaSession() {
+    if (isIosNativeShell()) return;
     if (typeof navigator === "undefined" || !("mediaSession" in navigator))
       return;
 
@@ -315,6 +338,7 @@ export class PlayerRuntime {
   // windows' media controls (and apps built on them, like FluentFlyout) read this.
   // "loading" between tracks still reports playing so the session never looks finished.
   private syncMediaSessionState(status: string) {
+    if (isIosNativeShell()) return;
     if (typeof navigator === "undefined" || !("mediaSession" in navigator))
       return;
     try {
@@ -332,6 +356,7 @@ export class PlayerRuntime {
 
   // progress / seek bar in the system controls
   private syncMediaSessionPosition() {
+    if (isIosNativeShell()) return;
     if (typeof navigator === "undefined" || !("mediaSession" in navigator))
       return;
     const ms = navigator.mediaSession as MediaSession & {
@@ -353,6 +378,7 @@ export class PlayerRuntime {
   }
 
   public updateMediaSessionMetadata(track: Track | null) {
+    if (isIosNativeShell()) return;
     if (typeof navigator === "undefined" || !("mediaSession" in navigator))
       return;
     if (!track) {
@@ -476,8 +502,22 @@ export class PlayerRuntime {
 
     audioEl.addEventListener("pause", () => {
       if (this.isResetting || audioEl !== this.audio) return;
-      log("cyan", "audio", "paused");
       const st = usePlayerStore.getState().status;
+      if (isIosNativeShell() && st === "playing" && !this.isUserPause) {
+        const iosWin =
+          typeof window !== "undefined" ? (window as IosPlaybackWindow) : null;
+        const interrupted = Boolean(iosWin?.__linerIosAudioInterrupted);
+        const inBgTransition =
+          (typeof document !== "undefined" && document.hidden) ||
+          Date.now() < (iosWin?.__linerIosBackgroundTransitionUntil ?? 0);
+        if (!interrupted && inBgTransition) {
+          log("yellow", "audio", "resuming after iOS background pause");
+          pitchShifter.resumeContext();
+          void audioEl.play().catch(() => {});
+          return;
+        }
+      }
+      log("cyan", "audio", "paused");
       if (st === "playing") {
         usePlayerStore.getState().setStatus("paused");
       }
@@ -807,9 +847,14 @@ export class PlayerRuntime {
   private pendingStartPositionMs = 0;
 
   public stop(): void {
+    this.isUserPause = true;
     this.cancelPendingLoad();
     this.updateMediaSessionMetadata(null);
-    if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
+    if (
+      !isIosNativeShell() &&
+      typeof navigator !== "undefined" &&
+      "mediaSession" in navigator
+    ) {
       try {
         navigator.mediaSession.playbackState = "none";
       } catch {}
@@ -873,6 +918,7 @@ export class PlayerRuntime {
     if (!store.keepSpeedAcrossTracks && this.currentTrackId !== track.id) {
       store.resetSpeedAndPitch();
     }
+    this.isUserPause = false;
     this.currentTrackId = track.id;
     this.loadStartTime = performance.now();
     this.updateMediaSessionMetadata(track);
@@ -1126,6 +1172,7 @@ export class PlayerRuntime {
   }
 
   public pause() {
+    this.isUserPause = true;
     const epoch = ++this.loadEpoch;
     this.loadAbortController?.abort();
     this.loadAbortController = null;
@@ -1138,7 +1185,24 @@ export class PlayerRuntime {
     });
   }
 
+  private ensureIosBackgroundPlayback() {
+    if (!isIosNativeShell() || this.isUserPause || this.isResetting) return;
+    const iosWin =
+      typeof window !== "undefined" ? (window as IosPlaybackWindow) : null;
+    if (iosWin?.__linerIosAudioInterrupted) return;
+    if (usePlayerStore.getState().status !== "playing") return;
+    if (
+      this.audio.paused &&
+      this.audio.src &&
+      this.audio.src !== window.location.href
+    ) {
+      pitchShifter.resumeContext();
+      void this.audio.play().catch(() => {});
+    }
+  }
+
   public resume() {
+    this.isUserPause = false;
     const epoch = ++this.loadEpoch;
     this.loadAbortController?.abort();
     this.loadAbortController = null;

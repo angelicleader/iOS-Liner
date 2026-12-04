@@ -26,6 +26,8 @@ final class WebViewController: UIViewController,
   private var webProcessCrashCount = 0
   private var bootErrors: [String] = []
   private var bootWatchdog: DispatchWorkItem?
+  private var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+  private var isAudioInterrupted = false
 
   private let loadingOverlay = UIView()
   private let spinner = UIActivityIndicatorView(style: .large)
@@ -89,6 +91,12 @@ final class WebViewController: UIViewController,
       name: AVAudioSession.routeChangeNotification,
       object: AVAudioSession.sharedInstance()
     )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleMediaServicesReset(_:)),
+      name: AVAudioSession.mediaServicesWereResetNotification,
+      object: AVAudioSession.sharedInstance()
+    )
   }
 
   @objc private func handleAudioInterruption(_ notification: Notification) {
@@ -97,15 +105,32 @@ final class WebViewController: UIViewController,
           let type = AVAudioSession.InterruptionType(rawValue: typeVal) else { return }
 
     if type == .began {
+      isAudioInterrupted = true
+      nowPlaying?.pauseKeepAliveForInterruption()
+      DispatchQueue.main.async {
+        self.webView?.evaluateJavaScript("window.__linerIosAudioInterrupted = true;", completionHandler: nil)
+      }
       dispatchRemoteCommand(["type": "pause"])
     } else if type == .ended {
+      isAudioInterrupted = false
+      DispatchQueue.main.async {
+        self.webView?.evaluateJavaScript("window.__linerIosAudioInterrupted = false;", completionHandler: nil)
+      }
       let optVal = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
       let opts = AVAudioSession.InterruptionOptions(rawValue: optVal)
       if opts.contains(.shouldResume) {
-        try? AVAudioSession.sharedInstance().setActive(true)
+        NowPlayingManager.activatePlaybackAudioSession()
+        nowPlaying?.resumeKeepAliveIfPlaying()
+        DispatchQueue.main.async {
+          self.webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+        }
         dispatchRemoteCommand(["type": "play"])
       }
     }
+  }
+
+  @objc private func handleMediaServicesReset(_ notification: Notification) {
+    nowPlaying?.handleMediaServicesReset()
   }
 
   @objc private func handleRouteChange(_ notification: Notification) {
@@ -378,8 +403,71 @@ final class WebViewController: UIViewController,
 
   // MARK: - Foreground / Deeplinks / Remote Commands
 
+  private func beginBackgroundTransitionTask() {
+    guard bgTaskId == .invalid else { return }
+    bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "LinerAudioBackgroundTransition") { [weak self] in
+      self?.endBackgroundTransitionTask()
+    }
+  }
+
+  private func endBackgroundTransitionTask() {
+    guard bgTaskId != .invalid else { return }
+    let taskId = bgTaskId
+    bgTaskId = .invalid
+    UIApplication.shared.endBackgroundTask(taskId)
+  }
+
+  private func keepWebPlaybackAliveInBackground() {
+    guard nowPlaying?.isActivelyPlaying == true, !isAudioInterrupted else { return }
+    localServer?.ensureRunning()
+    NowPlayingManager.activatePlaybackAudioSession()
+    nowPlaying?.resumeKeepAliveIfPlaying()
+    beginBackgroundTransitionTask()
+    webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+    let js = "window.__linerIosBackgroundTransitionUntil = Date.now() + 4000; window.__linerIosEnsureBackgroundPlayback && window.__linerIosEnsureBackgroundPlayback();"
+    webView?.evaluateJavaScript(js, completionHandler: nil)
+  }
+
+  func notifyWillBackground() {
+    keepWebPlaybackAliveInBackground()
+  }
+
+  func notifyDidEnterBackground() {
+    guard nowPlaying?.isActivelyPlaying == true, !isAudioInterrupted else { return }
+    keepWebPlaybackAliveInBackground()
+    // Re-assert playback after WebKit processes the scene background notification
+    for delay in [0.12, 0.4, 0.9] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        guard let self = self,
+              self.nowPlaying?.isActivelyPlaying == true,
+              !self.isAudioInterrupted else { return }
+        NowPlayingManager.activatePlaybackAudioSession()
+        self.nowPlaying?.resumeKeepAliveIfPlaying()
+        self.webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+        self.webView?.evaluateJavaScript(
+          "window.__linerIosEnsureBackgroundPlayback && window.__linerIosEnsureBackgroundPlayback();",
+          completionHandler: nil
+        )
+      }
+    }
+  }
+
   func notifyForeground() {
+    endBackgroundTransitionTask()
+    localServer?.ensureRunning()
+    NowPlayingManager.activatePlaybackAudioSession()
+    webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
     webView?.evaluateJavaScript("window.dispatchEvent(new Event('focus'));", completionHandler: nil)
+  }
+
+  func notifyDidBecomeActive() {
+    endBackgroundTransitionTask()
+    localServer?.ensureRunning()
+    if nowPlaying?.isActivelyPlaying == true {
+      NowPlayingManager.activatePlaybackAudioSession()
+      nowPlaying?.resumeKeepAliveIfPlaying()
+      webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+    }
   }
 
   func dispatchDeeplink(type: String, id: String) {

@@ -32,9 +32,20 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     handleIncomingURL(url)
   }
 
+  func sceneWillResignActive(_ scene: UIScene) {
+    webVC?.notifyWillBackground()
+  }
+
+  func sceneDidEnterBackground(_ scene: UIScene) {
+    webVC?.notifyDidEnterBackground()
+  }
+
   func sceneWillEnterForeground(_ scene: UIScene) {
-    try? AVAudioSession.sharedInstance().setActive(true)
     webVC?.notifyForeground()
+  }
+
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    webVC?.notifyDidBecomeActive()
   }
 
   private func handleIncomingURL(_ url: URL) {

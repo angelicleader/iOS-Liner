@@ -7,7 +7,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    configureAudioSession()
+    NowPlayingManager.activatePlaybackAudioSession()
     application.beginReceivingRemoteControlEvents()
     return true
   }
@@ -20,15 +20,5 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
     config.delegateClass = SceneDelegate.self
     return config
-  }
-
-  private func configureAudioSession() {
-    let session = AVAudioSession.sharedInstance()
-    do {
-      try session.setCategory(.playback, mode: .default, options: [])
-      try session.setActive(true)
-    } catch {
-      NSLog("[Liner] AVAudioSession setup failed: %@", error.localizedDescription)
-    }
   }
 }

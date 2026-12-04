@@ -136,10 +136,46 @@ final class LocalHTTPServer {
   }
 
   func stop() {
+    stateLock.lock()
     isRunning = false
-    if serverSocket >= 0 {
-      close(serverSocket)
-      serverSocket = -1
+    let sock = serverSocket
+    serverSocket = -1
+    stateLock.unlock()
+    if sock >= 0 {
+      close(sock)
+    }
+  }
+
+  /// Re-binds the same loopback port if the iOS kernel reclaimed the listening socket
+  /// after an extended paused suspension.
+  func ensureRunning() {
+    stateLock.lock()
+    let activeSock = serverSocket
+    let running = isRunning
+    let targetPort = port
+    stateLock.unlock()
+
+    if running && activeSock >= 0 {
+      var addr = sockaddr_in()
+      var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+      let ok = withUnsafeMutablePointer(to: &addr) { ptr in
+        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+          getsockname(activeSock, sockPtr, &len) == 0
+        }
+      }
+      if ok { return }
+    }
+
+    guard targetPort > 0 else { return }
+    stop()
+    if let sock = bindSocket(port: targetPort) {
+      stateLock.lock()
+      serverSocket = sock
+      isRunning = true
+      stateLock.unlock()
+      listenQueue.async { [weak self] in
+        self?.acceptLoop()
+      }
     }
   }
 
@@ -178,7 +214,17 @@ final class LocalHTTPServer {
         }
       }
       if clientSock < 0 {
-        if errno == EINTR { continue }
+        let err = errno
+        if err == EINTR || err == ECONNABORTED || err == EAGAIN || err == EWOULDBLOCK {
+          continue
+        }
+        stateLock.lock()
+        isRunning = false
+        if serverSocket >= 0 {
+          close(serverSocket)
+          serverSocket = -1
+        }
+        stateLock.unlock()
         break
       }
 
