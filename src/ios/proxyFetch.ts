@@ -27,9 +27,18 @@ const PROXY_DOMAINS = [
 let installed = false;
 
 export function getIosLocalOrigin(): string | null {
-  if (!isIosNativeShell()) return null;
-  const port = window.__linerIosNative?.port;
-  return port ? `http://127.0.0.1:${port}` : null;
+  if (isIosNativeShell()) {
+    const port = window.__linerIosNative?.port;
+    return port ? `http://127.0.0.1:${port}` : null;
+  }
+  if (
+    typeof window !== "undefined" &&
+    (window as Window & { __linerIosPreviewProxy?: boolean })
+      .__linerIosPreviewProxy
+  ) {
+    return window.location.origin;
+  }
+  return null;
 }
 
 export function shouldProxyUrl(rawUrl: string): boolean {
@@ -75,7 +84,7 @@ function normalizeUrlInput(input: RequestInfo | URL): string {
 }
 
 export function installIosNetworkProxy(): void {
-  if (installed || !isIosNativeShell()) return;
+  if (installed) return;
   const localOrigin = getIosLocalOrigin();
   if (!localOrigin) return;
   installed = true;

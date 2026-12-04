@@ -15,8 +15,11 @@ final class LocalHTTPServer {
   private var serverSocket: Int32 = -1
   private var isRunning = false
   private var edgeKey: String?
+  private var clearanceCookie: String?
 
   private(set) var port: UInt16 = 0
+
+  static let linerDesktopUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Liner/2.2.0 Chrome/142.0.0.0 Electron/44.9.3 Safari/537.36"
 
   private static let edgeHosts: Set<String> = ["api.tryliner.fun", "staging.tryliner.fun"]
   private static let skippedRequestHeaders: Set<String> = [
@@ -34,6 +37,14 @@ final class LocalHTTPServer {
     "x-liner-target-url",
     "accept-encoding",
     "content-length",
+    "sec-fetch-site",
+    "sec-fetch-mode",
+    "sec-fetch-dest",
+    "sec-fetch-user",
+    "sec-ch-ua",
+    "sec-ch-ua-mobile",
+    "sec-ch-ua-platform",
+    "user-agent",
   ]
   private static let skippedResponseHeaders: Set<String> = [
     "connection",
@@ -75,10 +86,26 @@ final class LocalHTTPServer {
     }
   }
 
+  func setClearanceCookie(_ value: String?) {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    if let value = value, !value.isEmpty {
+      clearanceCookie = value
+    } else {
+      clearanceCookie = nil
+    }
+  }
+
   private func currentEdgeKey() -> String? {
     stateLock.lock()
     defer { stateLock.unlock() }
     return edgeKey
+  }
+
+  private func currentClearanceCookie() -> String? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return clearanceCookie
   }
 
   func start(preferredPort: UInt16 = 47821) throws {
@@ -282,18 +309,31 @@ final class LocalHTTPServer {
     urlReq.httpMethod = req.method
     urlReq.httpShouldHandleCookies = true
 
+    var customUserAgent: String? = nil
     for (key, value) in req.headers {
-      if Self.skippedRequestHeaders.contains(key) { continue }
       if key == "x-liner-user-agent" {
-        urlReq.setValue(value, forHTTPHeaderField: "User-Agent")
+        customUserAgent = value
         continue
       }
+      if Self.skippedRequestHeaders.contains(key) { continue }
       urlReq.setValue(value, forHTTPHeaderField: key)
     }
 
-    if let host = targetUrl.host?.lowercased(), Self.edgeHosts.contains(host) {
-      if let edge = currentEdgeKey(), urlReq.value(forHTTPHeaderField: "x-liner-edge") == nil {
+    let host = targetUrl.host?.lowercased() ?? ""
+    let isLinerZone = host == "tryliner.fun" || host.hasSuffix(".tryliner.fun")
+    urlReq.setValue(customUserAgent ?? Self.linerDesktopUserAgent, forHTTPHeaderField: "User-Agent")
+
+    if isLinerZone {
+      if Self.edgeHosts.contains(host),
+         let edge = currentEdgeKey(),
+         urlReq.value(forHTTPHeaderField: "x-liner-edge") == nil {
         urlReq.setValue(edge, forHTTPHeaderField: "x-liner-edge")
+      }
+      if let clearance = currentClearanceCookie() {
+        let pair = "cf_clearance=\(clearance)"
+        let existing = urlReq.value(forHTTPHeaderField: "Cookie") ?? ""
+        let parts = existing.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("cf_clearance=") }
+        urlReq.setValue(([pair] + parts).joined(separator: "; "), forHTTPHeaderField: "Cookie")
       }
     }
 

@@ -8,6 +8,7 @@ final class WebViewController: UIViewController,
   WKScriptMessageHandler,
   WKUIDelegate,
   WKNavigationDelegate,
+  WKHTTPCookieStoreObserver,
   UIDocumentPickerDelegate
 {
   private var webView: WKWebView!
@@ -174,6 +175,7 @@ final class WebViewController: UIViewController,
 
     webView = WKWebView(frame: .zero, configuration: config)
     webView.translatesAutoresizingMaskIntoConstraints = false
+    webView.customUserAgent = LocalHTTPServer.linerDesktopUserAgent
     webView.backgroundColor = .black
     webView.isOpaque = false
     webView.scrollView.backgroundColor = .black
@@ -184,6 +186,12 @@ final class WebViewController: UIViewController,
     if #available(iOS 16.4, *) {
       webView.isInspectable = true
     }
+
+    // Mirror tryliner.fun cookies (including Cloudflare cf_clearance from Turnstile iframe)
+    // into HTTPCookieStorage.shared and LocalHTTPServer.
+    let cookieStore = config.websiteDataStore.httpCookieStore
+    cookieStore.add(self)
+    syncCookiesFromWebKit(cookieStore)
 
     view.addSubview(webView)
     NSLayoutConstraint.activate([
@@ -425,6 +433,31 @@ final class WebViewController: UIViewController,
       return num.stringValue
     }
     return "null"
+  }
+
+  // MARK: - WKHTTPCookieStoreObserver
+
+  func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+    syncCookiesFromWebKit(cookieStore)
+  }
+
+  private func syncCookiesFromWebKit(_ cookieStore: WKHTTPCookieStore) {
+    cookieStore.getAllCookies { [weak self] cookies in
+      guard let self = self else { return }
+      var latestClearance: String?
+      for cookie in cookies {
+        let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if domain == "tryliner.fun" || domain.hasSuffix(".tryliner.fun") {
+          HTTPCookieStorage.shared.setCookie(cookie)
+          if cookie.name == "cf_clearance" {
+            latestClearance = cookie.value
+          }
+        }
+      }
+      if let clearance = latestClearance {
+        self.localServer.setClearanceCookie(clearance)
+      }
+    }
   }
 
   // MARK: - WKNavigationDelegate & WKUIDelegate
