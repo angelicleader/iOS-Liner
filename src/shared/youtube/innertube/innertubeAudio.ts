@@ -1,5 +1,10 @@
 import { InnertubeError, type InnertubeProfile } from "./innertubeClient";
-import { PLAYBACK_PROFILES } from "./playbackProfiles";
+import {
+  ANDROID_VR_PROFILE,
+  PLAYBACK_PROFILES,
+  TV_PROFILE,
+  VISIONOS_PROFILE,
+} from "./playbackProfiles";
 import { log } from "@/shared/utils/logger";
 import {
   resetWebRemixSession,
@@ -102,6 +107,18 @@ export function toVideoId(trackId: string): string | null {
 export const STREAMS_REFUSED_MESSAGE =
   "YouTube refused every audio stream from this network";
 
+const IOS_PLAYBACK_PROFILES: readonly InnertubeProfile[] = [
+  VISIONOS_PROFILE,
+  ANDROID_VR_PROFILE,
+  TV_PROFILE,
+];
+
+function isIosPlatform(): boolean {
+  return (
+    typeof window !== "undefined" && window.linerElectron?.platform === "ios"
+  );
+}
+
 export async function resolveDirectAudioStream(
   trackId: string,
   options: ResolveAudioOptions = {},
@@ -112,15 +129,15 @@ export async function resolveDirectAudioStream(
   const failures: string[] = [];
   let profilesTried = 0;
   let profilesRefused = 0;
-  if (!options.profiles && Date.now() >= webRemixRetryAt) {
+  const ios = isIosPlatform();
+  if (!ios && !options.profiles && Date.now() >= webRemixRetryAt) {
     const stream = await resolveViaWebRemix(videoId, options, failures);
     if (stream) return stream;
-  } else if (!options.profiles) {
+  } else if (!ios && !options.profiles) {
     failures.push(`WEB_REMIX paused: ${lastWebRemixError}`);
   }
-  for (const profile of orderedProfiles(
-    options.profiles ?? PLAYBACK_PROFILES,
-  )) {
+  const defaultProfiles = ios ? IOS_PLAYBACK_PROFILES : PLAYBACK_PROFILES;
+  for (const profile of orderedProfiles(options.profiles ?? defaultProfiles)) {
     profilesTried += 1;
     try {
       const stream = await resolveWithProfile(videoId, profile, options);

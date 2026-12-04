@@ -106,7 +106,6 @@ final class WebViewController: UIViewController,
 
     if type == .began {
       isAudioInterrupted = true
-      nowPlaying?.pauseKeepAliveForInterruption()
       DispatchQueue.main.async {
         self.webView?.evaluateJavaScript("window.__linerIosAudioInterrupted = true;", completionHandler: nil)
       }
@@ -119,8 +118,7 @@ final class WebViewController: UIViewController,
       let optVal = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
       let opts = AVAudioSession.InterruptionOptions(rawValue: optVal)
       if opts.contains(.shouldResume) {
-        NowPlayingManager.activatePlaybackAudioSession()
-        nowPlaying?.resumeKeepAliveIfPlaying()
+        NowPlayingManager.configurePlaybackAudioSession()
         DispatchQueue.main.async {
           self.webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
         }
@@ -130,7 +128,7 @@ final class WebViewController: UIViewController,
   }
 
   @objc private func handleMediaServicesReset(_ notification: Notification) {
-    nowPlaying?.handleMediaServicesReset()
+    NowPlayingManager.configurePlaybackAudioSession()
   }
 
   @objc private func handleRouteChange(_ notification: Notification) {
@@ -420,8 +418,6 @@ final class WebViewController: UIViewController,
   private func keepWebPlaybackAliveInBackground() {
     guard nowPlaying?.isActivelyPlaying == true, !isAudioInterrupted else { return }
     localServer?.ensureRunning()
-    NowPlayingManager.activatePlaybackAudioSession()
-    nowPlaying?.resumeKeepAliveIfPlaying()
     beginBackgroundTransitionTask()
     webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
     let js = "window.__linerIosBackgroundTransitionUntil = Date.now() + 4000; window.__linerIosEnsureBackgroundPlayback && window.__linerIosEnsureBackgroundPlayback();"
@@ -435,14 +431,12 @@ final class WebViewController: UIViewController,
   func notifyDidEnterBackground() {
     guard nowPlaying?.isActivelyPlaying == true, !isAudioInterrupted else { return }
     keepWebPlaybackAliveInBackground()
-    // Re-assert playback after WebKit processes the scene background notification
-    for delay in [0.12, 0.4, 0.9] {
+    // Re-assert WebKit playback after the scene enters background without interrupting AVAudioSession
+    for delay in [0.15, 0.5] {
       DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
         guard let self = self,
               self.nowPlaying?.isActivelyPlaying == true,
               !self.isAudioInterrupted else { return }
-        NowPlayingManager.activatePlaybackAudioSession()
-        self.nowPlaying?.resumeKeepAliveIfPlaying()
         self.webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
         self.webView?.evaluateJavaScript(
           "window.__linerIosEnsureBackgroundPlayback && window.__linerIosEnsureBackgroundPlayback();",
@@ -455,7 +449,6 @@ final class WebViewController: UIViewController,
   func notifyForeground() {
     endBackgroundTransitionTask()
     localServer?.ensureRunning()
-    NowPlayingManager.activatePlaybackAudioSession()
     webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
     webView?.evaluateJavaScript("window.dispatchEvent(new Event('focus'));", completionHandler: nil)
   }
@@ -464,8 +457,6 @@ final class WebViewController: UIViewController,
     endBackgroundTransitionTask()
     localServer?.ensureRunning()
     if nowPlaying?.isActivelyPlaying == true {
-      NowPlayingManager.activatePlaybackAudioSession()
-      nowPlaying?.resumeKeepAliveIfPlaying()
       webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
     }
   }

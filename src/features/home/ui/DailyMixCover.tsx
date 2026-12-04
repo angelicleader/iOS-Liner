@@ -3,6 +3,7 @@ import CoverImage from "@/features/covers/ui/CoverImage";
 import { loadCoverElement } from "@/features/covers/lib/coverArt";
 import { useTranslation } from "@/languages";
 import { useCoverFluidColors } from "../hooks/useCoverFluidColors";
+import { isIosRuntime } from "@/ios/detect";
 
 export interface DailyMixCoverProps {
   coverUrl?: string;
@@ -29,6 +30,15 @@ const mixLabelStyle: React.CSSProperties = {
   fontVariationSettings: mixLabelVariation(100),
   lineHeight: 0.96,
   letterSpacing: "-0.04em",
+};
+
+const iosMixLabelStyle: React.CSSProperties = {
+  fontFamily: "var(--font-roboto-flex), sans-serif",
+  fontWeight: 680,
+  fontOpticalSizing: "none",
+  fontVariationSettings: "'wght' 680, 'wdth' 140",
+  lineHeight: 1.12,
+  letterSpacing: "-0.03em",
 };
 
 // Lower XOPQ compensates for scaleX so the curved stem matches the weight of МИК.
@@ -207,13 +217,13 @@ function DailyMixCover({
       </svg>
 
       <div
-        className="absolute bottom-[8px] left-[10px] flex flex-col pt-[4px] text-white text-[38px] sm:text-[44px] pointer-events-none select-none"
-        style={mixLabelStyle}
+        className="absolute bottom-[8px] left-[10px] flex flex-col pt-[0.2em] text-white text-[38px] sm:text-[44px] pointer-events-none select-none overflow-visible"
+        style={isIosRuntime() ? iosMixLabelStyle : mixLabelStyle}
       >
         {isRu ? (
           <>
-            <span>МИ</span>
-            <span className="-mt-[6px]">
+            <span className="inline-block">МИ</span>
+            <span className="-mt-[0.18em] inline-block">
               К
               <span
                 className="inline-block origin-left"

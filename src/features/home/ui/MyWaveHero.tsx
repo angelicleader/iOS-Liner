@@ -18,6 +18,7 @@ import {
 } from "@/shared/ui";
 import waveBackdropImg from "@/assets/my-wave-backdrop.png";
 import { useWavePrefsStore } from "../store/wavePrefsStore";
+import { isIosRuntime } from "@/ios/detect";
 import WaveGlyph from "./WaveGlyph";
 import WaveSettingsModal, {
   type WaveDiscoveryMode,
@@ -86,6 +87,17 @@ const waveTitleBaseStyle: React.CSSProperties = {
   fontVariationSettings:
     "'wght' 771, 'GRAD' 0, 'XOPQ' 100, 'wdth' 151, 'opsz' 144",
   lineHeight: 1.08,
+  letterSpacing: "-0.01em",
+};
+
+// iOS 16 CoreText miscalculates ascent metrics for Roboto Flex at opsz 144 + wdth 151,
+// clipping the top of Cyrillic capitals on the first line ("Моя").
+const iosWaveTitleStyle: React.CSSProperties = {
+  fontFamily: "var(--font-roboto-flex), sans-serif",
+  fontWeight: 760,
+  fontOpticalSizing: "none",
+  fontVariationSettings: "'wght' 760, 'GRAD' 0, 'XOPQ' 100, 'wdth' 142",
+  lineHeight: 1.24,
   letterSpacing: "-0.01em",
 };
 
@@ -252,14 +264,14 @@ function MyWaveHero() {
     >
       <div className="relative z-1 flex flex-col items-start">
         <h1
-          className="m-0 flex flex-col items-start"
-          style={waveTitleBaseStyle}
+          className="m-0 flex flex-col items-start overflow-visible"
+          style={isIosRuntime() ? iosWaveTitleStyle : waveTitleBaseStyle}
         >
-          <span className="text-[38px] sm:text-[50px] text-text-primary">
+          <span className="inline-block pt-[0.22em] -mt-[0.22em] text-[38px] sm:text-[50px] text-text-primary">
             {line1}
           </span>
           <span
-            className="-mt-[6px] sm:-mt-[10px] text-[60px] sm:text-[80px]"
+            className="inline-block -mt-[0.16em] sm:-mt-[10px] text-[60px] sm:text-[80px]"
             style={{ color: BRAND_ACCENT }}
           >
             {line2}

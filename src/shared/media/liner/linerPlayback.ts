@@ -59,7 +59,30 @@ export async function resolveLinerStream(
     // 400 (an id the api does not take), 401, 500: play from the source
     if (!res.ok) return null;
     const plan = (await res.json()) as PlaybackPlan;
-    if (plan.source === "r2") return plan;
+    if (plan.source === "r2") {
+      // iOS 16 WebKit cannot play WebM/Ogg Opus in <audio>; fall through cleanly to YouTube AAC (itag 140)
+      const mime = (plan.mimeType || "").toLowerCase();
+      const codec = (plan.codec || "").toLowerCase();
+      const isWebmOrOpus =
+        mime.includes("webm") ||
+        mime.includes("ogg") ||
+        codec === "opus" ||
+        plan.url.toLowerCase().includes(".webm");
+      if (isWebmOrOpus && typeof document !== "undefined") {
+        try {
+          const probe = document.createElement("audio");
+          if (
+            typeof probe.canPlayType === "function" &&
+            !probe.canPlayType(mime || 'audio/webm; codecs="opus"')
+          ) {
+            return null;
+          }
+        } catch {
+          // ignore probe error
+        }
+      }
+      return plan;
+    }
     if (plan.retryAfterSeconds)
       pause(plan.retryAfterSeconds * 1000, plan.reason);
     return null;

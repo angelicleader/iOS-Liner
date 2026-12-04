@@ -87,13 +87,22 @@ export function selectBestAudioFormat(
   if (formats.length === 0) return null;
   const resolvedCodec =
     preferredCodec ?? (browserPrefersAac() ? "aac" : undefined);
+  const aacOnly =
+    resolvedCodec === "aac"
+      ? formats.filter(
+          (f) =>
+            !f.mimeType.toLowerCase().includes("webm") &&
+            !f.mimeType.toLowerCase().includes("opus"),
+        )
+      : formats;
+  const pool = aacOnly.length > 0 ? aacOnly : formats;
   const order =
     resolvedCodec === "aac" ? [140, 139, 251, 250, 249] : PREFERRED_ITAGS;
   for (const itag of order) {
-    const match = formats.find((format) => format.itag === itag);
+    const match = pool.find((format) => format.itag === itag);
     if (match) return match;
   }
-  return [...formats].sort((a, b) => b.bitrate - a.bitrate)[0] ?? null;
+  return [...pool].sort((a, b) => b.bitrate - a.bitrate)[0] ?? null;
 }
 
 function expiryFromUrl(url: string): string | null {

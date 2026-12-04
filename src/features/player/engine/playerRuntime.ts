@@ -937,11 +937,20 @@ export class PlayerRuntime {
         return;
       }
 
+      const cachedMime = (cachedAudio?.blob?.type || "").toLowerCase();
+      const canPlayCachedMime =
+        !cachedMime ||
+        !(
+          isIosRuntime() &&
+          (cachedMime.includes("webm") || cachedMime.includes("ogg"))
+        ) ||
+        Boolean(this.audio.canPlayType?.(cachedMime));
       const isValidCachedBlob =
         Boolean(cachedAudio?.blob) &&
         cachedAudio!.blob.size > 0 &&
         (!cachedAudio!.blob.type ||
-          cachedAudio!.blob.type.startsWith("audio/"));
+          cachedAudio!.blob.type.startsWith("audio/")) &&
+        canPlayCachedMime;
 
       if (cachedAudio && !isValidCachedBlob) {
         void linerDb.deleteAudio(track.id);
