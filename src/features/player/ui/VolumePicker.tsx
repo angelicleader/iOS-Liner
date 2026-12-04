@@ -327,7 +327,7 @@ export const VolumePicker = memo(function VolumePicker({
         tabIndex={0}
         onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
-        className="relative flex h-full flex-1 items-center cursor-pointer outline-none"
+        className="relative flex h-full flex-1 items-center cursor-pointer touch-none outline-none"
       >
         <motion.div
           ref={trackRef}

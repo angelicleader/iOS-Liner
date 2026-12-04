@@ -951,10 +951,7 @@ export default function AppFrame({ children }: AppFrameProps) {
               className="relative z-[55] w-full shrink-0"
             >
               {isMobile ? (
-                <IosMiniPlayer
-                  onQueueToggle={handleQueuePopupToggleRequest}
-                  onFullscreenOpen={openFullscreenPlayer}
-                />
+                <IosMiniPlayer onFullscreenOpen={openFullscreenPlayer} />
               ) : (
                 <MiniPlayer
                   embedded

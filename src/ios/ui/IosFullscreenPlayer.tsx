@@ -19,6 +19,7 @@ import { FullscreenTimeline } from "@/features/player/ui/FullscreenTimeline";
 import { FullscreenTransportControls } from "@/features/player/ui/FullscreenTransportControls";
 import { EqualizerPicker } from "@/features/player/ui/EqualizerPicker";
 import { SpeedPitchPicker } from "@/features/player/ui/SpeedPitchPicker";
+import { VolumePicker } from "@/features/player/ui/VolumePicker";
 import { isEqActive } from "@/features/player/engine/equalizer";
 import { CrossfadeCover } from "@/features/player/ui/CrossfadeCover";
 import RightDrawer from "@/features/navigation/ui/RightDrawer";
@@ -181,7 +182,7 @@ export function IosFullscreenPlayer({
             )}
           >
             <MusicNotes size={14} weight="Bold" />
-            <span>{t("common.player") || "Player"}</span>
+            <span>{t("player.tab_player")}</span>
           </button>
 
           <button
@@ -198,7 +199,7 @@ export function IosFullscreenPlayer({
             )}
           >
             <TextSelection size={14} weight="Bold" />
-            <span>{t("player.lyrics") || "Lyrics"}</span>
+            <span>{t("player.lyrics")}</span>
             {lyricsLoading && (
               <span className="h-[10px] w-[10px] animate-spin rounded-full border-[1.5px] border-white/70 border-t-transparent" />
             )}
@@ -228,19 +229,39 @@ export function IosFullscreenPlayer({
         {panel === "player" ? (
           <div className="mx-auto flex h-full w-full max-w-[420px] flex-col justify-between px-[22px] pb-[calc(var(--ios-safe-bottom)+14px)] pt-[6px]">
             {/* Centered Cover Art sized cleanly for iPhone 8 (375x667) */}
-            <div className="flex min-h-0 flex-1 items-center justify-center py-[6px]">
-              <div className="w-[min(76vw,296px,calc(100vh-350px))] min-w-[200px] shadow-[0_24px_60px_rgba(0,0,0,0.45)]">
-                <FullscreenCoverArt sizes="300px" />
+            <div className="flex min-h-0 flex-1 items-center justify-center py-[4px]">
+              <div className="w-[min(70vw,264px,calc(100vh-390px))] min-w-[172px] shadow-[0_24px_60px_rgba(0,0,0,0.45)]">
+                <FullscreenCoverArt sizes="280px" />
               </div>
             </div>
 
-            {/* Track info + Timeline + Transport + Bottom Tools */}
-            <div className="flex shrink-0 flex-col gap-[14px]">
+            {/* Track info + Timeline + Transport + Volume + Bottom Tools */}
+            <div className="flex shrink-0 flex-col gap-[12px]">
               <FullscreenTrackInfo onClose={onClose} />
-              <FullscreenTimeline />
+              <div onTouchStart={(e) => e.stopPropagation()}>
+                <FullscreenTimeline />
+              </div>
               <FullscreenTransportControls />
 
-              {/* Bottom utility bar: EQ, Speed/Pitch, Lyrics, Queue */}
+              {/* Volume slider */}
+              <div
+                className="px-[2px]"
+                onTouchStart={(e) => e.stopPropagation()}
+              >
+                <VolumePicker
+                  showIcon
+                  showValue
+                  size="sm"
+                  className="w-full"
+                  trackBg="rgba(255, 255, 255, 0.16)"
+                  trackActiveBg="rgba(255, 255, 255, 0.28)"
+                  fillColor="rgba(255, 255, 255, 0.92)"
+                  iconClassName="text-white/75 active:text-white"
+                  valueClassName="text-white/60 text-[11px]"
+                />
+              </div>
+
+              {/* Bottom utility bar: EQ, Speed/Pitch, Lyrics */}
               <div className="flex items-center justify-around pt-[2px]">
                 <button
                   type="button"
@@ -295,7 +316,7 @@ export function IosFullscreenPlayer({
                   )}
                 >
                   <TextSelection size={16} weight="Outline" />
-                  <span>{t("player.lyrics") || "Lyrics"}</span>
+                  <span>{t("player.lyrics")}</span>
                 </button>
               </div>
             </div>
@@ -338,16 +359,16 @@ export function IosFullscreenPlayer({
                     <>
                       <span className="h-[24px] w-[24px] animate-spin rounded-full border-[2px] border-white/60 border-t-transparent" />
                       <span className="text-[14px]">
-                        {t("player.loading_lyrics") || "Loading lyrics..."}
+                        {t("player.loading_lyrics")}
                       </span>
                     </>
                   ) : isInstrumental ? (
                     <span className="text-[15px] font-[500]">
-                      {t("player.instrumental") || "Instrumental"}
+                      {t("player.instrumental")}
                     </span>
                   ) : (
                     <span className="text-[15px] font-[500]">
-                      {t("player.no_lyrics") || "No lyrics found"}
+                      {t("player.no_lyrics")}
                     </span>
                   )}
                 </div>

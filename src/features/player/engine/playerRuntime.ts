@@ -8,6 +8,7 @@ import { markLinerStreamFailed } from "@/shared/media/liner/linerPlayback";
 import { isLocalTrackId } from "@/shared/media/local";
 import { isSavedTrack } from "@/shared/media/saved";
 import { pitchShifter } from "./pitchShifter";
+import { isIosRuntime } from "@/ios/detect";
 import { FLAT_EQ, isEqActive } from "./equalizer";
 import {
   applyAudioSink,
@@ -151,6 +152,9 @@ export class PlayerRuntime {
 
     const initialVolume = usePlayerStore.getState().volume;
     this.audio.volume = initialVolume;
+    if (isIosRuntime()) {
+      this.audio.muted = initialVolume <= 0.0001;
+    }
     this.applyPlaybackRateAndPitch();
     void this.applyOutputDevice(usePlayerStore.getState().audioOutputDeviceId);
     log("cyan", "boot", `volume ${initialVolume}`);
@@ -161,6 +165,9 @@ export class PlayerRuntime {
       }
       if (state.volume !== prevState.volume) {
         this.cancelFade();
+        if (isIosRuntime()) {
+          this.audio.muted = state.volume <= 0.0001;
+        }
         if (!this.audio.paused) {
           this.audio.volume = state.volume;
         }
