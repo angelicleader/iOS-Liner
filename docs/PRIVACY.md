@@ -10,7 +10,11 @@ If you change what the app sends, update this file in the same pull request.
 
 - **No telemetry, analytics or crash reporting.** The app has no code that sends any.
   The error screen's report is only copied to your clipboard when you
-  click "Copy error details".
+  click "Copy error details". On iOS, Settings → Playback → "Copy playback log"
+  copies the last 200 playback events (track titles, the source and client that
+  played them, stream host and format, AVPlayer error codes, buffering,
+  interruptions and app state changes) to your clipboard. Nothing is sent;
+  signed link queries, tokens and local file paths are left out.
 - **Searches and the music catalog go to YouTube Music directly from your device.** The
   Liner server is asked only when that fails.
 - **The Liner server gets what it needs for your account:** sign-in, your library and

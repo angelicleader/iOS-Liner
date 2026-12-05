@@ -4,14 +4,25 @@ import { getCoverElement, useCoverElement } from "@/features/covers";
 
 export const KAWARP_RESIZE_SETTLE_MS = 300;
 export const KAWARP_RENDER_SCALE = 0.5;
+export const KAWARP_LOW_POWER_RENDER_SCALE = 0.35;
+export const KAWARP_LOW_POWER_BLUR_PASSES = 4;
 
 interface KawarpWrapperProps {
   src?: string;
+  lowPower?: boolean;
   onLoad?: () => void;
   onError?: (err: Error) => void;
 }
 
-export function KawarpWrapper({ src, onLoad, onError }: KawarpWrapperProps) {
+export function KawarpWrapper({
+  src,
+  lowPower = false,
+  onLoad,
+  onError,
+}: KawarpWrapperProps) {
+  const renderScale = lowPower
+    ? KAWARP_LOW_POWER_RENDER_SCALE
+    : KAWARP_RENDER_SCALE;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<KawarpEngine | null>(null);
@@ -26,7 +37,7 @@ export function KawarpWrapper({ src, onLoad, onError }: KawarpWrapperProps) {
     try {
       engine = new KawarpEngine(canvas, {
         warpIntensity: 1.1,
-        blurPasses: 8,
+        blurPasses: lowPower ? KAWARP_LOW_POWER_BLUR_PASSES : 8,
         transitionDuration: 1000,
         animationSpeed: 1.0,
         saturation: 1.3,
@@ -44,7 +55,7 @@ export function KawarpWrapper({ src, onLoad, onError }: KawarpWrapperProps) {
       engine?.dispose();
       engineRef.current = null;
     };
-  }, [onError]);
+  }, [onError, lowPower]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -56,8 +67,8 @@ export function KawarpWrapper({ src, onLoad, onError }: KawarpWrapperProps) {
     const applySize = () => {
       const rect = container.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const width = Math.max(1, Math.round(rect.width * KAWARP_RENDER_SCALE));
-      const height = Math.max(1, Math.round(rect.height * KAWARP_RENDER_SCALE));
+      const width = Math.max(1, Math.round(rect.width * renderScale));
+      const height = Math.max(1, Math.round(rect.height * renderScale));
       if (canvas.width === width && canvas.height === height) return;
       canvas.width = width;
       canvas.height = height;
@@ -82,7 +93,7 @@ export function KawarpWrapper({ src, onLoad, onError }: KawarpWrapperProps) {
       resizeObserver.disconnect();
       window.removeEventListener("resize", scheduleSize);
     };
-  }, []);
+  }, [renderScale]);
 
   useEffect(() => {
     const engine = engineRef.current;

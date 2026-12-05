@@ -10,6 +10,7 @@ import { isSavedTrack } from "@/shared/media/saved";
 import { pitchShifter } from "./pitchShifter";
 import { isIosNativeShell, isIosRuntime } from "@/ios/detect";
 import { createIosNativeAudioElement } from "@/ios/nativeAudioElement";
+import { describePlaybackStream } from "./streamSummary";
 
 type IosPlaybackWindow = Window & {
   __liner_audio?: HTMLAudioElement;
@@ -1062,7 +1063,11 @@ export class PlayerRuntime {
         requestedAtMs: streamRequestedAtMs,
       };
       this.currentSessionExpiresAt = stream.expiresAtMs;
-      log("cyan", "playback", `resolved stream for ${track.title}`);
+      log(
+        "cyan",
+        "playback",
+        `resolved stream for ${track.title} in ${this.ttfbMs} ms`,
+      );
       this.releaseStream();
       const url = stream.blob ? URL.createObjectURL(stream.blob) : stream.url;
       this.attachSource(url, Boolean(stream.blob), track.id);
@@ -1081,7 +1086,7 @@ export class PlayerRuntime {
       log(
         "green",
         "playback",
-        `stream attached: ${streamCodec} ${streamBitrate} bps (${track.title})`,
+        `stream attached: ${streamCodec} ${streamBitrate} bps ${describePlaybackStream(stream)} (${track.title})`,
       );
 
       if (!isIosNativeShell() && this.audio.readyState < 3) {

@@ -9,7 +9,7 @@ import {
   TextSelection,
 } from "@solar-icons/react";
 import { usePlayerStore } from "@/features/player/store/playerStore";
-import { useLyricsStore, LyricsNotchControls } from "@/features/lyrics";
+import { LyricsNotchControls } from "@/features/lyrics";
 import { preloadCoverArt, useCoverSrc } from "@/features/covers";
 import KawarpWrapper from "@/features/player/ui/KawarpWrapper";
 import { CanvasLyricsView } from "@/features/player/ui/CanvasLyricsView";
@@ -26,6 +26,7 @@ import RightDrawer from "@/features/navigation/ui/RightDrawer";
 import { useTranslation } from "@/languages";
 import { cn } from "@/shared/lib";
 import { triggerIosHaptic } from "../detect";
+import { useFullscreenLyrics } from "./useFullscreenLyrics";
 
 const KAWARP_FADE_IN_MS = 600;
 
@@ -77,26 +78,8 @@ export function IosFullscreenPlayer({
     setTimeout(() => setKawarpShown(true), KAWARP_FADE_IN_MS);
   }, []);
 
-  const {
-    braccatoLyrics,
-    lyricsLoading,
-    lyricsError,
-    plainLyrics,
-    instrumental,
-    currentLyricsTrackId,
-  } = useLyricsStore();
-
-  const currentTrackId = currentTrack?.id;
-  const isMatchingTrack = Boolean(
-    currentTrackId && currentLyricsTrackId === currentTrackId,
-  );
-  const hasLyrics = isMatchingTrack && braccatoLyrics.length > 0;
-  const isInstrumental =
-    isMatchingTrack &&
-    !lyricsLoading &&
-    !hasLyrics &&
-    !lyricsError &&
-    (instrumental || plainLyrics === "[INSTRUMENTAL]");
+  const { braccatoLyrics, lyricsLoading, hasLyrics, isInstrumental } =
+    useFullscreenLyrics(currentTrack?.id);
 
   const eqActive = isEqActive(isEqEnabled, eqGains);
   const speedActive =
@@ -144,6 +127,7 @@ export function IosFullscreenPlayer({
         )}
         {effectsReady ? (
           <KawarpWrapper
+            lowPower
             src={kawarpSrc}
             onLoad={onKawarpLoad}
             onError={onError}
@@ -162,12 +146,12 @@ export function IosFullscreenPlayer({
             triggerIosHaptic("light");
             onClose();
           }}
-          className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border-0 bg-white/10 text-white/85 backdrop-blur-xl transition-transform active:scale-90"
+          className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border-0 bg-white/10 text-white/85 transition-transform active:scale-90"
         >
           <DownLine size={19} />
         </button>
 
-        <div className="flex items-center gap-[4px] rounded-full bg-white/10 p-[3px] backdrop-blur-xl">
+        <div className="flex items-center gap-[4px] rounded-full bg-white/10 p-[3px]">
           <button
             type="button"
             onClick={() => {
@@ -214,7 +198,7 @@ export function IosFullscreenPlayer({
             setSheet(sheet === "queue" ? "none" : "queue");
           }}
           className={cn(
-            "inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border-0 backdrop-blur-xl transition-transform active:scale-90",
+            "inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border-0 transition-transform active:scale-90",
             sheet === "queue"
               ? "bg-white/25 text-white"
               : "bg-white/10 text-white/85",
@@ -344,7 +328,7 @@ export function IosFullscreenPlayer({
 
             {/* Horizontal glass pill for Lyrics source, Genius, offset & report controls */}
             <div className="relative z-20 flex shrink-0 items-center justify-center px-[14px] pb-[6px]">
-              <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-y-[2px] rounded-[14px] bg-white/10 px-[6px] py-[3px] backdrop-blur-xl">
+              <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-y-[2px] rounded-[14px] bg-white/10 px-[6px] py-[3px]">
                 <LyricsNotchControls hasLyrics={hasLyrics} />
               </div>
             </div>
@@ -399,7 +383,7 @@ export function IosFullscreenPlayer({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
               onClick={() => setSheet("none")}
-              className="absolute inset-0 z-30 bg-black/55 backdrop-blur-sm"
+              className="absolute inset-0 z-30 bg-black/55"
             />
             <motion.div
               key={`ios-player-sheet-${sheet}`}
@@ -409,7 +393,7 @@ export function IosFullscreenPlayer({
               transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
               className={cn(
                 "absolute inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden rounded-t-[20px]",
-                "bg-bg-elevated/96 backdrop-blur-2xl border-t border-white/10 ios-pb-safe",
+                "bg-bg-elevated/96 border-t border-white/10 ios-pb-safe",
                 sheet === "queue" ? "h-[78%]" : "max-h-[78%]",
               )}
             >

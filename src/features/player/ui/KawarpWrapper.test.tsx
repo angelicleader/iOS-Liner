@@ -20,7 +20,10 @@ vi.mock("@/features/covers", () => ({
   useCoverElement: () => undefined,
 }));
 
+import { KawarpEngine } from "../engine/kawarpEngine";
 import {
+  KAWARP_LOW_POWER_BLUR_PASSES,
+  KAWARP_LOW_POWER_RENDER_SCALE,
   KAWARP_RENDER_SCALE,
   KAWARP_RESIZE_SETTLE_MS,
   KawarpWrapper,
@@ -101,6 +104,19 @@ describe("KawarpWrapper", () => {
     act(() => vi.advanceTimersByTime(KAWARP_RESIZE_SETTLE_MS));
     expect([canvas.width, canvas.height]).toEqual([1300, 750]);
     expect(engine.resize).toHaveBeenCalledTimes(1);
+  });
+
+  it("halves the shader work in low-power mode for the iPhone fullscreen player", () => {
+    act(() => root.render(<KawarpWrapper lowPower />));
+    const canvas = container.querySelector("canvas")!;
+    expect([canvas.width, canvas.height]).toEqual([
+      Math.round(800 * KAWARP_LOW_POWER_RENDER_SCALE),
+      Math.round(600 * KAWARP_LOW_POWER_RENDER_SCALE),
+    ]);
+    expect(vi.mocked(KawarpEngine).mock.lastCall?.[1]).toMatchObject({
+      blurPasses: KAWARP_LOW_POWER_BLUR_PASSES,
+    });
+    expect(KAWARP_LOW_POWER_BLUR_PASSES).toBeLessThan(8);
   });
 
   it("skips the resize when the window ends up at the same size", () => {

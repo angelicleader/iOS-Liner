@@ -17,6 +17,9 @@ final class NativeAudioPlayer {
   private var playerObservations: [NSKeyValueObservation] = []
   private var endObserver: NSObjectProtocol?
   private var failedObserver: NSObjectProtocol?
+  private var stalledObserver: NSObjectProtocol?
+  private var errorLogObserver: NSObjectProtocol?
+  private let diagnostics = PlaybackDiagnostics.shared
   private var timeObserverToken: Any?
 
   private var desiredVolume: Float = 1.0
@@ -55,6 +58,7 @@ final class NativeAudioPlayer {
   private func beginBackgroundTransitionTask() {
     guard bgTaskId == .invalid else { return }
     bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "LinerNativeAudioTransition") { [weak self] in
+      self?.diagnostics.record("bg", "native audio background task expired")
       self?.endBackgroundTransitionTask()
     }
   }
@@ -84,6 +88,8 @@ final class NativeAudioPlayer {
 
       self.teardownItemObservers()
       self.player.pause()
+      let described = URL(string: rawUrl).map { PlaybackDiagnostics.describe(url: $0) } ?? "[invalid]"
+      self.diagnostics.record("cmd", "load #\(loadId) \(described) app=\(PlaybackDiagnostics.appState)")
 
       guard !rawUrl.isEmpty else {
         self.currentItem = nil
@@ -92,6 +98,7 @@ final class NativeAudioPlayer {
       }
 
       guard let asset = self.resolveAsset(for: rawUrl) else {
+        self.diagnostics.record("error", "load #\(loadId) has an invalid audio URL")
         self.endBackgroundTransitionTask()
         self.emitError(loadId: loadId, message: "Invalid audio URL")
         return
@@ -110,10 +117,13 @@ final class NativeAudioPlayer {
 
   func play() {
     DispatchQueue.main.async {
+      self.diagnostics.record("cmd", "play #\(self.currentLoadId) app=\(PlaybackDiagnostics.appState) status=\(self.timeControlName)")
+      if self.shouldPlay && self.player.timeControlStatus == .playing { return }
       self.shouldPlay = true
       do {
         try AVAudioSession.sharedInstance().setActive(true)
       } catch {
+        self.diagnostics.record("error", "audio session activation failed: \(error.localizedDescription)")
         self.shouldPlay = false
         self.emitError(loadId: self.currentLoadId, message: error.localizedDescription)
         return
@@ -135,6 +145,7 @@ final class NativeAudioPlayer {
 
   func pause() {
     DispatchQueue.main.async {
+      self.diagnostics.record("cmd", "pause #\(self.currentLoadId) app=\(PlaybackDiagnostics.appState)")
       self.interruptedLoadId = nil
       self.shouldPlay = false
       self.player.pause()
@@ -146,6 +157,7 @@ final class NativeAudioPlayer {
   func seek(seconds: Double) {
     DispatchQueue.main.async {
       let target = max(0.0, seconds.isFinite ? seconds : 0.0)
+      self.diagnostics.record("cmd", "seek #\(self.currentLoadId) to \(String(format: "%.1f", target))s app=\(PlaybackDiagnostics.appState)")
       guard let item = self.currentItem, item.status == .readyToPlay else {
         self.pendingSeekSec = target
         return
@@ -173,9 +185,14 @@ final class NativeAudioPlayer {
   func setRate(_ rate: Float, preservesPitch: Bool) {
     DispatchQueue.main.async {
       let clamped = max(0.25, min(4.0, rate.isFinite && rate > 0 ? rate : 1.0))
+      guard clamped != self.desiredRate || preservesPitch != self.preservesPitch else { return }
+      self.diagnostics.record("cmd", "rate \(clamped) pitch=\(preservesPitch) app=\(PlaybackDiagnostics.appState)")
       self.desiredRate = clamped
       self.preservesPitch = preservesPitch
-      self.currentItem?.audioTimePitchAlgorithm = preservesPitch ? .timeDomain : .varispeed
+      let algorithm: AVAudioTimePitchAlgorithm = preservesPitch ? .timeDomain : .varispeed
+      if self.currentItem?.audioTimePitchAlgorithm != algorithm {
+        self.currentItem?.audioTimePitchAlgorithm = algorithm
+      }
       if self.shouldPlay && self.player.timeControlStatus == .playing {
         self.player.rate = clamped
       }
@@ -184,6 +201,7 @@ final class NativeAudioPlayer {
 
   func stop() {
     DispatchQueue.main.async {
+      self.diagnostics.record("cmd", "stop app=\(PlaybackDiagnostics.appState)")
       self.currentLoadId += 1
       self.shouldPlay = false
       self.pendingSeekSec = nil
@@ -199,6 +217,7 @@ final class NativeAudioPlayer {
 
   func handleInterruptionBegan() {
     DispatchQueue.main.async {
+      self.diagnostics.record("session", "interruption began while \(self.shouldPlay ? "playing" : "paused")")
       if self.shouldPlay { self.interruptedLoadId = self.currentLoadId }
       self.shouldPlay = false
       self.player.pause()
@@ -209,12 +228,14 @@ final class NativeAudioPlayer {
   func handleInterruptionEnded(shouldResume: Bool) {
     DispatchQueue.main.async {
       let resume = shouldResume && self.interruptedLoadId == self.currentLoadId
+      self.diagnostics.record("session", "interruption ended shouldResume=\(shouldResume) resuming=\(resume)")
       self.interruptedLoadId = nil
       if resume {
         do {
           try AVAudioSession.sharedInstance().setActive(true)
         } catch {
           NSLog("[Liner] AVAudioSession resume failed: %@", error.localizedDescription)
+          self.diagnostics.record("error", "audio session resume failed: \(error.localizedDescription)")
           return
         }
         self.shouldPlay = true
@@ -283,6 +304,8 @@ final class NativeAudioPlayer {
     let tcObs = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
       DispatchQueue.main.async {
         guard let self = self, self.currentItem != nil else { return }
+        let reason = self.player.reasonForWaitingToPlay?.rawValue ?? "none"
+        self.diagnostics.record("player", "#\(self.currentLoadId) \(self.timeControlName) reason=\(reason) app=\(PlaybackDiagnostics.appState)")
         switch self.player.timeControlStatus {
         case .playing:
           self.endBackgroundTransitionTask()
@@ -321,6 +344,20 @@ final class NativeAudioPlayer {
       NotificationCenter.default.removeObserver(obs)
       failedObserver = nil
     }
+    for obs in [stalledObserver, errorLogObserver].compactMap({ $0 }) {
+      NotificationCenter.default.removeObserver(obs)
+    }
+    stalledObserver = nil
+    errorLogObserver = nil
+  }
+
+  private var timeControlName: String {
+    switch player.timeControlStatus {
+    case .playing: return "playing"
+    case .paused: return "paused"
+    case .waitingToPlayAtSpecifiedRate: return "waiting"
+    @unknown default: return "unknown"
+    }
   }
 
   private func attachItemObservers(_ item: AVPlayerItem, loadId: Int) {
@@ -335,6 +372,8 @@ final class NativeAudioPlayer {
         case .readyToPlay:
           guard !self.readyEmittedForLoad else { return }
           self.readyEmittedForLoad = true
+          let seconds = CMTimeGetSeconds(item.duration)
+          self.diagnostics.record("item", "#\(loadId) ready duration=\(seconds.isFinite ? String(format: "%.1f", seconds) : "?")s")
           if let seekSec = self.pendingSeekSec {
             self.pendingSeekSec = nil
             self.performSeek(seconds: seekSec, loadId: loadId, thenPlay: self.shouldPlay)
@@ -346,6 +385,7 @@ final class NativeAudioPlayer {
           self.emitStateEvent("canplay", loadId: loadId)
 
         case .failed:
+          self.diagnostics.record("error", "#\(loadId) item failed: \(self.errorDescription(item.error, item: item)) | \(PlaybackDiagnostics.accessSummary(item))")
           self.endBackgroundTransitionTask()
           self.shouldPlay = false
           self.emitError(loadId: loadId, message: self.errorDescription(item.error, item: item))
@@ -380,6 +420,7 @@ final class NativeAudioPlayer {
             let item = item,
             self.currentLoadId == loadId,
             self.currentItem === item else { return }
+      self.diagnostics.record("item", "#\(loadId) ended | \(PlaybackDiagnostics.accessSummary(item))")
       self.shouldPlay = false
       self.endedEmittedForLoad = true
       // Keep app awake for up to 30s so JS can resolve & start the next track while locked
@@ -399,7 +440,27 @@ final class NativeAudioPlayer {
       self.endBackgroundTransitionTask()
       self.shouldPlay = false
       let err = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
-      self.emitError(loadId: loadId, message: self.errorDescription(err, item: item))
+      let message = self.errorDescription(err, item: item)
+      self.diagnostics.record("error", "#\(loadId) failed to play to end: \(message) | \(PlaybackDiagnostics.accessSummary(item))")
+      self.emitError(loadId: loadId, message: message)
+    }
+
+    stalledObserver = NotificationCenter.default.addObserver(
+      forName: .AVPlayerItemPlaybackStalled,
+      object: item,
+      queue: .main
+    ) { [weak self, weak item] _ in
+      guard let self = self, self.currentLoadId == loadId else { return }
+      self.diagnostics.record("item", "#\(loadId) stalled app=\(PlaybackDiagnostics.appState) | \(PlaybackDiagnostics.accessSummary(item))")
+    }
+
+    errorLogObserver = NotificationCenter.default.addObserver(
+      forName: .AVPlayerItemNewErrorLogEntry,
+      object: item,
+      queue: .main
+    ) { [weak self, weak item] _ in
+      guard let self = self, self.currentLoadId == loadId else { return }
+      self.diagnostics.record("item", "#\(loadId) error log: \(PlaybackDiagnostics.errorLogSummary(item, last: 1))")
     }
   }
 

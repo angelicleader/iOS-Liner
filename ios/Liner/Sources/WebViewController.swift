@@ -113,6 +113,12 @@ final class WebViewController: UIViewController,
           let typeVal = info[AVAudioSessionInterruptionTypeKey] as? UInt,
           let type = AVAudioSession.InterruptionType(rawValue: typeVal) else { return }
 
+    let reasonVal = info[AVAudioSessionInterruptionReasonKey] as? UInt
+    let optionsVal = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+    PlaybackDiagnostics.shared.record(
+      "session",
+      "interruption \(type == .began ? "began" : "ended") reason=\(reasonVal.map { "\($0)" } ?? "none") options=\(optionsVal) app=\(PlaybackDiagnostics.appState)"
+    )
     if type == .began {
       isAudioInterrupted = true
       nativeAudio?.handleInterruptionBegan()
@@ -125,6 +131,7 @@ final class WebViewController: UIViewController,
   }
 
   @objc private func handleMediaServicesReset(_ notification: Notification) {
+    PlaybackDiagnostics.shared.record("session", "media services were reset")
     NowPlayingManager.configurePlaybackAudioSession()
   }
 
@@ -132,6 +139,8 @@ final class WebViewController: UIViewController,
     guard let info = notification.userInfo,
           let reasonVal = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
           let reason = AVAudioSession.RouteChangeReason(rawValue: reasonVal) else { return }
+    let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ",")
+    PlaybackDiagnostics.shared.record("session", "route change reason=\(reasonVal) output=\(outputs)")
     if reason == .oldDeviceUnavailable {
       nativeAudio?.pause()
       dispatchRemoteCommand(["type": "pause"])
@@ -402,6 +411,7 @@ final class WebViewController: UIViewController,
   private func beginBackgroundTransitionTask() {
     guard bgTaskId == .invalid else { return }
     bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "LinerAudioBackgroundTransition") { [weak self] in
+      PlaybackDiagnostics.shared.record("bg", "web background task expired")
       self?.endBackgroundTransitionTask()
     }
   }
@@ -420,15 +430,18 @@ final class WebViewController: UIViewController,
   }
 
   func notifyWillBackground() {
+    PlaybackDiagnostics.shared.record("app", "will resign active, playing=\(nowPlaying?.isActivelyPlaying == true)")
     keepWebPlaybackAliveInBackground()
   }
 
   func notifyDidEnterBackground() {
+    PlaybackDiagnostics.shared.record("app", "entered background, playing=\(nowPlaying?.isActivelyPlaying == true)")
     guard nowPlaying?.isActivelyPlaying == true, !isAudioInterrupted else { return }
     keepWebPlaybackAliveInBackground()
   }
 
   func notifyForeground() {
+    PlaybackDiagnostics.shared.record("app", "will enter foreground")
     endBackgroundTransitionTask()
     localServer?.ensureRunning()
     webView?.evaluateJavaScript("window.dispatchEvent(new Event('focus'));", completionHandler: nil)
@@ -638,6 +651,11 @@ final class WebViewController: UIViewController,
 
     case "setYoutubeAuthSession":
       AuthStorage.shared.save(body["session"] as? [String: Any], named: "youtube-session.json")
+
+    case "copyPlaybackLog":
+      let entries = (body["entries"] as? [[String: Any]]) ?? []
+      let count = PlaybackDiagnostics.shared.copyToPasteboard(jsEntries: entries)
+      if let rid = requestId { resolveRpc(requestId: rid, value: count) }
 
     case "updateNowPlaying":
       nowPlaying.update(body["nowPlaying"] as? [String: Any])

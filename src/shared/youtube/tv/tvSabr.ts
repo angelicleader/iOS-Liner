@@ -5,6 +5,8 @@ import {
   buildSabrFormat,
   EnabledTrackTypes,
 } from "googlevideo/utils";
+import { isIosRuntime } from "@/ios/detect";
+import { InnertubeError } from "../innertube/innertubeClient";
 import { USER_AGENT_HEADER_OVERRIDE } from "../innertube/userAgentOverride";
 import type { TvPlayerData } from "./tvPlayerResponse";
 import { tvUserAgent } from "./tvPlayerRequest";
@@ -81,12 +83,19 @@ export function startTvSabr(download: TvSabrDownload): TvSabrStream {
     fetchFunction: tvFetch,
     callbacks: { onMintPoToken: () => Promise.resolve(poToken) },
   });
+  const ios = isIosRuntime();
   const { audioStream, selectedFormats } = stream.start({
     enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY,
-    audioPreferences: { container: "webm" },
+    audioPreferences: ios
+      ? { container: "mp4", preferredAudioCodec: "aac" }
+      : { container: "webm" },
     isPostLiveDvr: false,
   });
   const audio = selectedFormats.audioFormat;
+  if (ios && !audio?.mimeType?.includes("mp4")) {
+    void stream.abort();
+    throw new InnertubeError("YouTube TV offered no AAC audio for iOS.", 415);
+  }
   return {
     format: {
       mimeType: audio.mimeType ?? 'audio/webm; codecs="opus"',

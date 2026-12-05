@@ -201,10 +201,14 @@ async function resolveStream(
       return resolveYoutubeTrack(track, videoId, progressive, bounded);
     return resolveYoutubeStandIn(track, progressive, bounded);
   };
-  return progressive ? withResolveTimeout(signal, resolve) : resolve(signal);
+  if (progressive) return withResolveTimeout(signal, resolve);
+  if (isIosNativeShell())
+    return withResolveTimeout(signal, resolve, NATIVE_RESOLVE_TIMEOUT_MS);
+  return resolve(signal);
 }
 
 export const RESOLVE_TIMEOUT_MS = 25_000;
+export const NATIVE_RESOLVE_TIMEOUT_MS = 45_000;
 export const RESOLVE_TIMEOUT_MESSAGE =
   "Timed out looking for a playable stream";
 
