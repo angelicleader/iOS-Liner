@@ -54,6 +54,14 @@ describe("resolveLinerStream", () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps other tracks available when a single recording fails", async () => {
+    const { markLinerStreamFailed } = await import("./linerPlayback");
+    markLinerStreamFailed("first");
+    globalThis.fetch = answer(200, r2);
+    expect(await resolveLinerStream("first")).toBeNull();
+    expect(await resolveLinerStream("second")).toEqual(r2);
+  });
+
   it("stops asking for retryAfterSeconds", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-10-31T12:00:00.000Z") });
     globalThis.fetch = answer(200, {

@@ -341,7 +341,7 @@ export default function AppFrame({ children }: AppFrameProps) {
     loading: allLoading,
     hasLoaded: allHasLoaded,
     runNow: runAllSearchNow,
-    partialWarning,
+    catalogFailed,
   } = useSearchAll(searchQuery, {
     enabled: searchOpen && isAllSearchFilter,
     limit: 20,
@@ -350,6 +350,7 @@ export default function AppFrame({ children }: AppFrameProps) {
 
   const {
     tracks: trackResults,
+    error: trackSearchError,
     loading: trackLoading,
     hasLoaded: trackHasLoaded,
     runNow: runTrackSearchNow,
@@ -559,6 +560,9 @@ export default function AppFrame({ children }: AppFrameProps) {
             ? playlistHasLoaded
             : profileHasLoaded;
 
+  const searchFailed =
+    (isAllSearchFilter && catalogFailed) ||
+    (isTrackSearchFilter && Boolean(trackSearchError));
   const isSearchEmpty =
     searchQuery.trim().length >= 2 &&
     !searchLoading &&
@@ -1197,10 +1201,24 @@ export default function AppFrame({ children }: AppFrameProps) {
                           className="flex h-full flex-col items-center justify-center gap-[6px] px-[20px] text-center"
                         >
                           <p className="m-0 text-label text-text-primary font-medium">
-                            {t("common.no_results")}
+                            {t(
+                              searchFailed
+                                ? "common.search_failed"
+                                : "common.no_results",
+                            )}
                           </p>
                           <p className="m-0 text-caption text-text-tertiary">
-                            {t("common.try_another_search")}
+                            {searchFailed ? (
+                              <button
+                                type="button"
+                                className="cursor-pointer underline"
+                                onClick={runSearchNow}
+                              >
+                                {t("common.retry_search")}
+                              </button>
+                            ) : (
+                              t("common.try_another_search")
+                            )}
                           </p>
                         </motion.div>
                       ) : searchResults.length > 0 ? (
@@ -1225,7 +1243,11 @@ export default function AppFrame({ children }: AppFrameProps) {
                               WebkitMaskImage: searchScrollMask,
                               maskImage: searchScrollMask,
                             }}
-                            partialWarning={partialWarning}
+                            partialWarning={
+                              searchFailed
+                                ? t("common.search_failed")
+                                : undefined
+                            }
                           />
                         </motion.div>
                       ) : null}

@@ -66,7 +66,7 @@ export function resetSoundCloudClientIdCache(): void {
 
 export function resolveSoundCloudStream(
   trackId: string,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; nativeHls?: boolean } = {},
 ) {
   return soundcloud.resolveStream(trackId, options);
 }

@@ -62,3 +62,8 @@ html.ios-app ::-webkit-scrollbar {
 .ios-pb-safe {
   padding-bottom: var(--ios-safe-bottom);
 }
+
+html.ios-app .font-roboto-flex-heading {
+  font-family: system-ui, sans-serif !important;
+  line-height: 1.2;
+}

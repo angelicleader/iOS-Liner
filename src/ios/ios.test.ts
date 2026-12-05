@@ -95,6 +95,16 @@ describe("Liner iOS runtime", () => {
       },
     ]);
     expect(selected?.itag).toBe(140);
+    expect(
+      selectBestAudioFormat([
+        {
+          itag: 251,
+          url: "https://example.com/opus",
+          mimeType: "audio/webm",
+          bitrate: 160000,
+        },
+      ]),
+    ).toBeNull();
   });
 
   it("bridges IosNativeAudioElement playback, volume, rate, and native events", async () => {

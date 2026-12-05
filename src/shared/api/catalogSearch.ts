@@ -1,44 +1,48 @@
 import type { SearchResponse, SearchType } from "@/shared/contracts";
 import { searchSoundCloudTracks } from "@/shared/media/soundcloud";
 import { mergeSoundCloudTracks } from "@/shared/media/search";
-import { isAbortError } from "@/shared/utils/abort";
-import { log } from "@/shared/utils/logger";
 
-const SOUNDCLOUD_SEARCH_TIMEOUT_MS = 2_500;
-
-async function soundCloudTracksOrEmpty(query: string) {
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    SOUNDCLOUD_SEARCH_TIMEOUT_MS,
-  );
-  try {
-    return await searchSoundCloudTracks(query, controller.signal);
-  } catch (error) {
-    log("yellow", "catalog", "soundcloud search skipped", error);
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function includesTracks(type: SearchType): boolean {
-  return type === "track" || type === "all";
+export interface CatalogSearchOptions {
+  signal?: AbortSignal;
+  onPartial?: (result: SearchResponse) => void;
 }
 
 export async function withSoundCloudTracks(
   query: string,
   type: SearchType,
   primary: Promise<SearchResponse>,
+  { signal, onPartial }: CatalogSearchOptions = {},
 ): Promise<SearchResponse> {
-  if (!includesTracks(type)) return primary;
-  const soundcloud = soundCloudTracksOrEmpty(query);
-  let items: SearchResponse["items"];
-  try {
-    items = (await primary).items;
-  } catch (error) {
-    if (isAbortError(error) || (await soundcloud).length === 0) throw error;
-    items = [];
-  }
-  return { items: mergeSoundCloudTracks(query, items, await soundcloud) };
+  if (type !== "all" && type !== "track") return primary;
+  const timeout = AbortSignal.timeout(6000);
+  const secondarySignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let primaryItems: SearchResponse["items"] = [];
+  const [catalog, soundcloud] = await Promise.allSettled([
+    primary.then(({ items }) => {
+      primaryItems = items;
+      if (items.length && !signal?.aborted) onPartial?.({ items });
+    }),
+    searchSoundCloudTracks(query, secondarySignal).then((hits) => {
+      if (
+        hits.length &&
+        onPartial &&
+        !signal?.aborted &&
+        !primaryItems.length
+      ) {
+        const items = mergeSoundCloudTracks(query, [], hits);
+        if (items.length) onPartial({ items });
+      }
+      return hits;
+    }),
+  ]);
+  if (signal?.aborted) throw signal.reason;
+  const items = mergeSoundCloudTracks(
+    query,
+    primaryItems,
+    soundcloud.status === "fulfilled" ? soundcloud.value : [],
+  );
+  if (!items.length && catalog.status === "rejected") throw catalog.reason;
+  if (!items.length && soundcloud.status === "rejected")
+    throw soundcloud.reason;
+  return { items };
 }

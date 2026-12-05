@@ -121,6 +121,8 @@
     "reposted_by": "Репостнув {name}",
     "and": " і ",
     "no_results": "Нічого не знайдено",
+    "search_failed": "Не вдалося завантажити результати пошуку пісень",
+    "retry_search": "Повторити пошук",
     "try_another_search": "Спробуйте інший пошуковий запит.",
     "recent_searches": "Недавні пошуки",
     "clear_recent": "Очистити",

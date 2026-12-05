@@ -33,12 +33,9 @@ const mixLabelStyle: React.CSSProperties = {
 };
 
 const iosMixLabelStyle: React.CSSProperties = {
-  fontFamily: "var(--font-roboto-flex), sans-serif",
-  fontWeight: 680,
-  fontOpticalSizing: "none",
-  fontVariationSettings: "'wght' 680, 'wdth' 140",
-  lineHeight: 1.12,
-  letterSpacing: "-0.03em",
+  fontFamily: "system-ui, sans-serif",
+  fontWeight: 700,
+  lineHeight: 1.15,
 };
 
 // Lower XOPQ compensates for scaleX so the curved stem matches the weight of МИК.
@@ -223,11 +220,15 @@ function DailyMixCover({
         {isRu ? (
           <>
             <span className="inline-block">МИ</span>
-            <span className="-mt-[0.18em] inline-block">
+            <span
+              className={
+                isIosRuntime() ? "inline-block" : "-mt-[0.18em] inline-block"
+              }
+            >
               К
               <span
                 className="inline-block origin-left"
-                style={stretchedCStyle}
+                style={isIosRuntime() ? undefined : stretchedCStyle}
               >
                 С
               </span>
@@ -240,7 +241,7 @@ function DailyMixCover({
 
       <span
         className="absolute bottom-[8px] right-[10px] pt-[4px] text-white text-[40px] sm:text-[46px] pointer-events-none select-none"
-        style={mixNumberStyle}
+        style={isIosRuntime() ? iosMixLabelStyle : mixNumberStyle}
       >
         {mixNumber}
       </span>

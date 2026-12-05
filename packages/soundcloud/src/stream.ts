@@ -45,6 +45,7 @@ export type HlsDownloader = (
 /** How {@link resolveSoundCloudStream} opens a stream. */
 export interface SoundCloudStreamOptions extends SoundCloudRequestOptions {
   downloadHls?: HlsDownloader;
+  nativeHls?: boolean;
 }
 
 export type ResolvedSoundCloudStream =
@@ -108,7 +109,9 @@ async function openTranscoding(
 ): Promise<ResolvedSoundCloudStream> {
   const format = transcodingFormat(transcoding);
   const { downloadHls } = options;
-  if (transcoding.protocol === "progressive") {
+  if (options.nativeHls && format.codec === "opus")
+    throw new SoundCloudUnavailableError("no_playable_transcoding");
+  if (transcoding.protocol === "progressive" || options.nativeHls) {
     const mediaUrl = await transcodingMediaUrl(
       api,
       track,

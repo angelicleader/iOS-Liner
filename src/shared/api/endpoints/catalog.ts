@@ -1,3 +1,4 @@
+import type { CatalogSearchOptions } from "../catalogSearch";
 import { clientCatalog } from "../clientCatalog";
 import { ApiError } from "../apiError";
 import { request } from "../http/request";
@@ -25,8 +26,12 @@ function radioFailure(error: unknown): string {
 
 // the catalog is read on the client only; the api has no catalog routes
 export const catalogApi = {
-  search(q: string, type: SearchType = "all"): Promise<SearchResponse> {
-    return clientCatalog.search(q, type);
+  search(
+    q: string,
+    type: SearchType = "all",
+    options?: CatalogSearchOptions,
+  ): Promise<SearchResponse> {
+    return clientCatalog.search(q, type, options);
   },
 
   getTrack(id: string): Promise<TrackDetails> {

@@ -494,7 +494,10 @@ export class PlayerRuntime {
 
       if (!this.currentTrackId || audioEl.paused) return;
       const currentStatus = usePlayerStore.getState().status;
-      if (currentStatus !== "paused") {
+      if (
+        currentStatus !== "paused" ||
+        (isIosNativeShell() && !this.isUserPause)
+      ) {
         usePlayerStore.getState().setStatus("playing");
       }
     });
@@ -532,7 +535,7 @@ export class PlayerRuntime {
 
       if (this.attachedFromLiner) {
         this.attachedFromLiner = false;
-        markLinerStreamFailed(`media error ${code}`);
+        markLinerStreamFailed(this.streamMeta?.videoId ?? this.currentTrackId);
       }
 
       if (this.activeBlobUrl) {
@@ -650,7 +653,7 @@ export class PlayerRuntime {
     this.cancelFade();
     const startVolume = this.audio.volume;
     const diff = targetVolume - startVolume;
-    if (Math.abs(diff) < 0.001 || durationMs <= 0) {
+    if (isIosNativeShell() || Math.abs(diff) < 0.001 || durationMs <= 0) {
       this.audio.volume = Math.max(0, Math.min(1, targetVolume));
       onComplete?.();
       return;
@@ -987,7 +990,7 @@ export class PlayerRuntime {
           `audio cache hit for "${track.title}" (${Math.round(cachedAudio.byteSize / 1024)} KB)`,
         );
 
-        if (this.audio.readyState < 3) {
+        if (!isIosNativeShell() && this.audio.readyState < 3) {
           await new Promise<void>((resolve) => {
             const timeout = setTimeout(resolve, 3000);
             const onCanPlay = () => {
@@ -1061,7 +1064,7 @@ export class PlayerRuntime {
       this.attachedFromLiner = Boolean(stream.fromLiner);
       this.releaseActiveStream = stream.release ?? null;
       this.watchFullSource(track.id, stream);
-      this.audio.volume = 0;
+      this.audio.volume = isIosNativeShell() ? store.volume : 0;
       this.audio.load();
       this.applyPlaybackRateAndPitch();
 
@@ -1076,7 +1079,7 @@ export class PlayerRuntime {
         `stream attached: ${streamCodec} ${streamBitrate} bps (${track.title})`,
       );
 
-      if (this.audio.readyState < 3) {
+      if (!isIosNativeShell() && this.audio.readyState < 3) {
         await new Promise<void>((resolve) => {
           const timeout = setTimeout(resolve, 3000);
           const onCanPlay = () => {
@@ -1194,7 +1197,7 @@ export class PlayerRuntime {
 
     const targetVolume = usePlayerStore.getState().volume;
     usePlayerStore.getState().setStatus("playing");
-    pitchShifter.resumeContext();
+    if (!isIosNativeShell()) pitchShifter.resumeContext();
     this.applyPlaybackRateAndPitch();
     log("cyan", "audio", "resume requested (fading in)");
 
@@ -1215,7 +1218,7 @@ export class PlayerRuntime {
     }
 
     if (this.audio.paused) {
-      this.audio.volume = 0;
+      this.audio.volume = isIosNativeShell() ? targetVolume : 0;
       const playPromise = this.audio.play();
       this.activePlayPromise = playPromise;
       playPromise
@@ -1290,8 +1293,8 @@ export class PlayerRuntime {
         signal,
       });
     } catch (error) {
-      if (stream.fromLiner && !signal.aborted)
-        markLinerStreamFailed(`download: ${String(error)}`);
+      if (stream.fromLiner && stream.resolvedVideoId && !signal.aborted)
+        markLinerStreamFailed(stream.resolvedVideoId);
       throw error;
     }
     if (!bytes || signal.aborted) return null;

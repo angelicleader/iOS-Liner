@@ -132,7 +132,7 @@ export interface SoundCloud {
   ): Promise<JsonRecord[]>;
   resolveStream(
     trackId: string,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; nativeHls?: boolean },
   ): Promise<ResolvedSoundCloudStream>;
 }
 
