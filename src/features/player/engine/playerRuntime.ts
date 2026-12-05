@@ -99,6 +99,9 @@ export class PlayerRuntime {
   private preloadingTrackId: string | null = null;
   private preloadingPromise: Promise<void> | null = null;
   private preloadAbortController: AbortController | null = null;
+  private preloadQueue: Track[] = [];
+  private preloadJobs = new Map<string, { controller: AbortController }>();
+  private preloadPumpActive = false;
   private backgroundCacheAbortController: AbortController | null = null;
   private currentSessionExpiresAt: number | null = null;
   private recoveryAttempts = 0;
@@ -845,6 +848,73 @@ export class PlayerRuntime {
     await promise;
   }
 
+  public preloadQueueTracks(tracks: Track[]): void {
+    const eligible = tracks.filter(
+      (track) =>
+        !track.unavailable &&
+        !isLocalTrackId(track.id) &&
+        !isSavedTrack(track.id) &&
+        track.id !== this.currentTrackId,
+    );
+    const wanted = new Set(eligible.map((track) => track.id));
+    for (const [trackId, job] of this.preloadJobs) {
+      if (!wanted.has(trackId)) {
+        job.controller.abort();
+        this.preloadJobs.delete(trackId);
+      }
+    }
+    const queuedIds = new Set(this.preloadQueue.map((track) => track.id));
+    this.preloadQueue = eligible.filter(
+      (track) => !this.preloadJobs.has(track.id) && !queuedIds.has(track.id),
+    );
+    void this.pumpPreloadQueue();
+  }
+
+  private async pumpPreloadQueue(): Promise<void> {
+    if (this.preloadPumpActive) return;
+    this.preloadPumpActive = true;
+    try {
+      while (this.preloadQueue.length > 0) {
+        const track = this.preloadQueue.shift()!;
+        if (track.id === this.currentTrackId || this.preloadJobs.has(track.id))
+          continue;
+        const controller = new AbortController();
+        this.preloadJobs.set(track.id, { controller });
+        try {
+          const cached = await linerDb.getAudio(track.id);
+          if (!cached && !controller.signal.aborted) {
+            const stream = await resolvePlaybackStream(
+              track,
+              controller.signal,
+            );
+            if (!controller.signal.aborted) {
+              const blob = await this.downloadAudioBlob(
+                stream,
+                controller.signal,
+              );
+              if (blob && !controller.signal.aborted) {
+                const generation = audioCache.currentGeneration();
+                await audioCache.saveAudioBlob(
+                  track.id,
+                  blob,
+                  blob.type,
+                  generation,
+                );
+                await linerDb.putTrack(track);
+              }
+            }
+          }
+        } catch {
+        } finally {
+          this.preloadJobs.delete(track.id);
+        }
+      }
+    } finally {
+      this.preloadPumpActive = false;
+      if (this.preloadQueue.length > 0) void this.pumpPreloadQueue();
+    }
+  }
+
   private pendingStartPositionMs = 0;
 
   public stop(): void {
@@ -931,7 +1001,7 @@ export class PlayerRuntime {
 
     try {
       const cachedAudio =
-        bypassCache || isIosNativeShell() || isSavedTrack(track.id)
+        bypassCache || isSavedTrack(track.id)
           ? null
           : await linerDb.getAudio(track.id);
       if (epoch !== this.loadEpoch || controller.signal.aborted) {
@@ -1414,13 +1484,7 @@ export class PlayerRuntime {
     stream: PlaybackStream,
     signal: AbortSignal,
   ) {
-    if (
-      isIosNativeShell() ||
-      isLocalTrackId(track.id) ||
-      isSavedTrack(track.id)
-    )
-      return;
-    if (track.durationMs && track.durationMs > 20 * 60 * 1000) return;
+    if (isLocalTrackId(track.id) || isSavedTrack(track.id)) return;
     const generation = audioCache.currentGeneration();
     void (async () => {
       try {

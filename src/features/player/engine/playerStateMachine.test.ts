@@ -3,6 +3,12 @@ import { playerEngine, usePlayerStore } from "./playerEngine";
 import { playerRuntime } from "./playerRuntime";
 import type { Track } from "@/shared/types";
 
+const preloadQueueTracks = vi.fn();
+if (playerRuntime)
+  vi.spyOn(playerRuntime, "preloadQueueTracks").mockImplementation(
+    preloadQueueTracks,
+  );
+
 const mockTrack = (id: string, title: string, durationMs = 180000): Track => ({
   id,
   title,
@@ -25,6 +31,7 @@ describe("Player State Machine", () => {
       shuffle: false,
       error: null,
     });
+    preloadQueueTracks.mockClear();
   });
 
   it("starts playback and updates state immediately", async () => {
@@ -498,27 +505,31 @@ describe("Player auto-skip on playback error", () => {
   });
 
   describe("Queue Preload Behavior", () => {
-    it("preloads strictly only 1 next track in queue without spamming upcoming tracks", async () => {
+    it("schedules every upcoming queue track for audio caching", async () => {
       if (!playerRuntime) return;
-      const preloadSpy = vi.spyOn(playerRuntime, "preloadTrack");
-      const tracks = Array.from({ length: 10 }, (_, i) =>
+      const tracks = Array.from({ length: 6 }, (_, i) =>
         mockTrack(`queue-${i + 1}`, `Song ${i + 1}`),
       );
 
       await playerEngine.playTrack(tracks[0], tracks);
-      expect(usePlayerStore.getState().currentIndex).toBe(0);
 
-      expect(preloadSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "queue-2" }),
+      expect(preloadQueueTracks).toHaveBeenCalledWith(
+        expect.arrayContaining(tracks.slice(1)),
       );
-      expect(preloadSpy).not.toHaveBeenCalledWith(
-        expect.objectContaining({ id: "queue-3" }),
-      );
-      expect(preloadSpy).not.toHaveBeenCalledWith(
-        expect.objectContaining({ id: "queue-4" }),
-      );
+      expect(preloadQueueTracks.mock.calls.at(-1)?.[0]).toHaveLength(5);
+    });
 
-      preloadSpy.mockRestore();
+    it("refreshes queued cache candidates when a track is added", async () => {
+      if (!playerRuntime) return;
+      const first = mockTrack("added-current", "Current");
+      const second = mockTrack("added-next", "Next");
+      const third = mockTrack("added-later", "Later");
+      await playerEngine.playTrack(first, [first, second]);
+      playerEngine.addToQueue(third);
+      await Promise.resolve();
+      expect(
+        preloadQueueTracks.mock.calls.at(-1)?.[0].map((item: Track) => item.id),
+      ).toEqual([second.id, third.id]);
     });
   });
 });
