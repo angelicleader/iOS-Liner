@@ -396,7 +396,6 @@ class PlayerEngine {
   // single in-flight similar-tracks request, so a refill and an end-of-queue wait share it
   private radioFetchInFlight: Promise<void> | null = null;
   private consecutiveAutoSkips = 0;
-  private lastPreloadKey: string | null = null;
   private inFlightLyricsPrefetches = new Map<string, Promise<void>>();
 
   constructor() {
@@ -432,7 +431,6 @@ class PlayerEngine {
         if (trackId !== prevTrackId) {
           prevTrackId = trackId;
           newTrack = true;
-          this.lastPreloadKey = null;
           if (state.currentTrack) {
             this.history.startTrack(state.currentTrack, state.playbackContext);
           } else {
@@ -1105,6 +1103,7 @@ class PlayerEngine {
         store.setQueue([...played, current, ...unshuffledUpcoming]);
         this.originalUpcomingQueue = [];
       }
+      this.preloadNextTrack(usePlayerStore.getState());
     }
   }
 
@@ -1162,7 +1161,7 @@ class PlayerEngine {
     if (store.shuffle) {
       this.originalUpcomingQueue.push(track);
     }
-    this.preloadNextTrack(store);
+    this.preloadNextTrack(usePlayerStore.getState());
   }
 
   public playNext(track: Track): void {
@@ -1213,7 +1212,6 @@ class PlayerEngine {
     this.masterPlaylist = [];
     this.originalUpcomingQueue = [];
     this.playlistSource = null;
-    this.lastPreloadKey = null;
     this.consecutiveAutoSkips = 0;
     playerRuntime?.stop();
     usePlayerStore.getState().resetPlayback();
@@ -1299,6 +1297,7 @@ class PlayerEngine {
       ...store.queue,
       ...drawShuffled(source, SHUFFLE_REFILL_CHUNK),
     ]);
+    this.preloadNextTrack(usePlayerStore.getState());
   }
 
   private drawRestOfShuffle(): void {
@@ -1309,6 +1308,7 @@ class PlayerEngine {
       ...store.queue,
       ...drawShuffled(source, source.shuffle.remaining),
     ]);
+    this.preloadNextTrack(usePlayerStore.getState());
   }
 
   public reorderQueue(fromIndex: number, toIndex: number): void {
@@ -1654,47 +1654,32 @@ class PlayerEngine {
   private preloadNextTrack(state: PlayerState): void {
     const queue = state.queue;
     const currentIndex = state.currentIndex;
-    let nextTrack: Track | null = null;
-    if (currentIndex >= 0 && currentIndex < queue.length - 1) {
-      nextTrack = queue[currentIndex + 1];
-    } else if (
-      state.repeat === "all" &&
-      queue.length > 0 &&
-      !isRadioContext(state.playbackContext)
-    ) {
-      nextTrack = queue[0];
-    }
-
-    if (!nextTrack) {
-      this.lastPreloadKey = null;
+    if (currentIndex < 0 || currentIndex >= queue.length) {
+      playerRuntime?.preloadQueueTracks([]);
       return;
     }
 
-    const currentId = state.currentTrack?.id || "none";
-    const preloadKey = `${currentId}->${nextTrack.id}`;
-    if (this.lastPreloadKey === preloadKey) {
-      return;
+    const playable = queue.slice(currentIndex + 1);
+    if (state.repeat === "all" && !isRadioContext(state.playbackContext)) {
+      playable.push(...queue.slice(0, currentIndex));
     }
-    this.lastPreloadKey = preloadKey;
+    const seen = new Set([state.currentTrack?.id ?? ""]);
+    const upcoming = playable.filter((track) => {
+      if (track.unavailable || seen.has(track.id)) return false;
+      seen.add(track.id);
+      return true;
+    });
 
-    if (nextTrack.coverUrl) {
-      void preloadCoverArt(nextTrack.coverUrl);
+    for (const track of upcoming) {
+      if (track.coverUrl) void preloadCoverArt(track.coverUrl);
+      if (!isLocalTrackId(track.id))
+        void preloadArtistAvatars(track.artistId, track.artistList);
+      if (!lyricsCache.has(track.id))
+        void this.prefetchLyrics(track.id, lyricsHint(track));
+      void linerDb.putTrack(track);
     }
-    if (!isLocalTrackId(nextTrack.id)) {
-      void preloadArtistAvatars(nextTrack.artistId, nextTrack.artistList);
-    }
-
-    if (!lyricsCache.has(nextTrack.id)) {
-      void this.prefetchLyrics(nextTrack.id, lyricsHint(nextTrack));
-    }
-
-    void linerDb.putTrack(nextTrack);
-
-    if (playerRuntime) {
-      void playerRuntime.preloadTrack(nextTrack);
-    }
+    playerRuntime?.preloadQueueTracks(upcoming);
   }
-
   private async prefetchLyrics(
     trackId: string,
     hint?: LyricsHint,

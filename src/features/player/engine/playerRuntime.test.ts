@@ -407,6 +407,83 @@ describe("PlayerRuntime audio caching", () => {
   }, 15_000);
 });
 
+describe("PlayerRuntime — full queue cache", () => {
+  beforeEach(() => {
+    window.__linerIosNative = { port: 47821 };
+    usePlayerStore.setState({ currentTrack: track, status: "playing" });
+  });
+
+  afterEach(() => {
+    delete window.__linerIosNative;
+    vi.restoreAllMocks();
+  });
+
+  it("downloads every provided queue candidate sequentially in the iOS shell", async () => {
+    const resolvedIds: string[] = [];
+    mocks.resolvePlaybackStream.mockImplementation(async (item: Track) => {
+      resolvedIds.push(item.id);
+      return {
+        ...urlStream,
+        url: `https://audio.example/${item.id}`,
+        mimeType: "audio/mp4",
+        codec: "aac",
+      };
+    });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => {
+        const bytes = new Uint8Array([
+          0x1a, 0x45, 0xdf, 0xa3, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0, 0,
+        ]);
+        return new Response(bytes, {
+          status: 206,
+          headers: { "content-type": "audio/mp4" },
+        });
+      });
+    const tracks = [1, 2, 3, 4].map((n) => ({
+      ...track,
+      id: `full-queue-${n}`,
+      title: `Queued ${n}`,
+    }));
+
+    playerRuntime!.preloadQueueTracks(tracks);
+    await vi.waitFor(async () => {
+      expect(await linerDb.getAudio("full-queue-4")).not.toBeNull();
+    });
+
+    expect(resolvedIds).toEqual(tracks.map((item) => item.id));
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(await linerDb.getAudio("full-queue-4")).not.toBeNull();
+  });
+
+  it("plays a cached iOS track from its blob without resolving a network stream", async () => {
+    const audio = (playerRuntime as unknown as { audio: HTMLAudioElement })
+      .audio;
+    const resolveSpy = mocks.resolvePlaybackStream.mockResolvedValue(urlStream);
+    vi.spyOn(globalThis.URL, "createObjectURL").mockReturnValue(
+      "blob:cached-audio",
+    );
+    await linerDb.putAudio(
+      "ios-cache-hit",
+      new Blob(["test-audio"], { type: "audio/mp4" }),
+      "audio/mp4",
+    );
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    const nextTrack: Track = {
+      ...track,
+      id: "ios-cache-hit",
+      title: "Cached iOS",
+    };
+
+    mocks.resolvePlaybackStream.mockClear();
+    await playerRuntime!.loadAndPlay(nextTrack);
+
+    expect(resolveSpy).not.toHaveBeenCalled();
+    expect(audio.src).toContain("blob:");
+  });
+});
+
 describe("PlayerRuntime native state synchronization", () => {
   const audio = (playerRuntime as unknown as { audio: HTMLAudioElement }).audio;
 
