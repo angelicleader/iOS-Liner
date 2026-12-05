@@ -149,7 +149,7 @@ describe("Liner iOS runtime", () => {
     audio.addEventListener("playing", () => events.push("playing"));
     audio.addEventListener("ended", () => events.push("ended"));
 
-    await audio.play();
+    const play = audio.play();
     expect(messages.at(-1)).toEqual({ action: "audioPlay" });
 
     window.__linerIosAudioEvent?.({
@@ -171,6 +171,7 @@ describe("Liner iOS runtime", () => {
       paused: false,
       readyState: 4,
     });
+    await play;
     expect(audio.duration).toBe(215);
     expect(audio.paused).toBe(false);
     expect(audio.currentTime).toBeGreaterThanOrEqual(10);

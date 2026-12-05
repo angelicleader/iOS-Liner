@@ -407,11 +407,16 @@ export class PlayerRuntime {
     audioEl.addEventListener("timeupdate", () => {
       if (this.isResetting || audioEl !== this.audio) return;
       if (!this.currentTrackId) return;
-      if (usePlayerStore.getState().status === "loading") return;
+      if (
+        usePlayerStore.getState().status === "loading" &&
+        (!isIosNativeShell() || this.attachedTrackId !== this.currentTrackId)
+      )
+        return;
       if (Number.isNaN(audioEl.currentTime)) return;
 
       const posMs = Math.round(audioEl.currentTime * 1000);
-      usePlayerStore.getState().setPosition(posMs);
+      const state = usePlayerStore.getState();
+      if (state.positionMs !== posMs) state.setPosition(posMs);
       if (
         this.recoveryHoldUntilMs !== null &&
         posMs >= this.recoveryHoldUntilMs
@@ -426,9 +431,9 @@ export class PlayerRuntime {
       if (!this.currentTrackId) return;
       if (Number.isNaN(audioEl.duration) || audioEl.duration <= 0) return;
 
-      usePlayerStore
-        .getState()
-        .setDuration(Math.round(audioEl.duration * 1000));
+      const durationMs = Math.round(audioEl.duration * 1000);
+      const state = usePlayerStore.getState();
+      if (state.durationMs !== durationMs) state.setDuration(durationMs);
       this.syncMediaSessionPosition();
     });
 
@@ -506,7 +511,7 @@ export class PlayerRuntime {
       if (this.isResetting || audioEl !== this.audio) return;
       const st = usePlayerStore.getState().status;
       log("cyan", "audio", "paused");
-      if (st === "playing") {
+      if (st === "playing" || (isIosNativeShell() && st === "loading")) {
         usePlayerStore.getState().setStatus("paused");
       }
     });
@@ -1196,7 +1201,9 @@ export class PlayerRuntime {
     this.loadAbortController = null;
 
     const targetVolume = usePlayerStore.getState().volume;
-    usePlayerStore.getState().setStatus("playing");
+    usePlayerStore
+      .getState()
+      .setStatus(isIosNativeShell() ? "loading" : "playing");
     if (!isIosNativeShell()) pitchShifter.resumeContext();
     this.applyPlaybackRateAndPitch();
     log("cyan", "audio", "resume requested (fading in)");
@@ -1224,6 +1231,7 @@ export class PlayerRuntime {
       playPromise
         .then(() => {
           if (epoch !== this.loadEpoch) return;
+          usePlayerStore.getState().setStatus("playing");
           this.fadeVolume(targetVolume, 180);
         })
         .catch((error) => {
@@ -1254,6 +1262,9 @@ export class PlayerRuntime {
           if (epoch === this.loadEpoch) this.activePlayPromise = null;
         });
     } else {
+      if (!isIosNativeShell() || this.audio.readyState >= 3) {
+        usePlayerStore.getState().setStatus("playing");
+      }
       this.fadeVolume(targetVolume, 180);
     }
   }

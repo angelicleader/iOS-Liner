@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createRoot, Root } from "react-dom/client";
 import { VolumePicker } from "./VolumePicker";
 import { playerEngine } from "../engine/playerEngine";
+import { usePlayerStore } from "../store/playerStore";
 
 // @ts-expect-error - act support flag in vitest browserless DOM environment
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,6 +67,33 @@ describe("VolumePicker Component", () => {
     const slider = container?.querySelector('[role="slider"]');
     expect(slider).not.toBeNull();
     expect(slider?.getAttribute("aria-label")).toBe("Volume");
+  });
+
+  it("does not rerender volume controls for timeline updates", () => {
+    const rendered = vi.fn();
+    act(() => {
+      root?.render(
+        <React.Profiler id="volume" onRender={rendered}>
+          <VolumePicker />
+        </React.Profiler>,
+      );
+    });
+    rendered.mockClear();
+    act(() => {
+      usePlayerStore.getState().setPosition(42_000);
+    });
+    expect(rendered).not.toHaveBeenCalled();
+  });
+
+  it("keeps vertical touch gestures on the volume slider", () => {
+    act(() => {
+      root?.render(<VolumePicker orientation="vertical" />);
+    });
+    expect(
+      container
+        ?.querySelector('[role="slider"]')
+        ?.classList.contains("touch-none"),
+    ).toBe(true);
   });
 
   it("calls onVolumeChange when keyboard navigation is used", () => {

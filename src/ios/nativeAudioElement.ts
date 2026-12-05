@@ -57,6 +57,8 @@ export class IosNativeAudioElement extends EventTarget {
   private _loadId = 0;
   private _pendingBlobLoadId: number | null = null;
   private _pendingPlayLoadId: number | null = null;
+  private _playPromise: Promise<void> | null = null;
+  private _finishPlay: ((error?: Error) => void) | null = null;
   private _paused = true;
   private _ended = false;
   private _readyState = 0;
@@ -87,6 +89,8 @@ export class IosNativeAudioElement extends EventTarget {
   }
 
   public set src(value: string) {
+    this._finishPlay?.(new DOMException("Audio source changed", "AbortError"));
+    this._paused = true;
     const next = typeof value === "string" ? value : "";
     const seq = ++this._loadId;
     this._src = next;
@@ -98,7 +102,7 @@ export class IosNativeAudioElement extends EventTarget {
     this._bufferedEnd = 0;
     this._baseTimeSec = 0;
     this._anchorPerfMs = performance.now();
-    this._isBuffering = false;
+    this._isBuffering = true;
     this._pendingBlobLoadId = null;
     this._pendingPlayLoadId = null;
 
@@ -153,11 +157,11 @@ export class IosNativeAudioElement extends EventTarget {
       if (this._loadId !== seq) return;
       this._pendingBlobLoadId = null;
       this._pendingPlayLoadId = null;
-      this._error = {
-        code: 4,
+      this.handleNativeEvent({
+        type: "error",
+        loadId: seq,
         message: err instanceof Error ? err.message : String(err),
-      };
-      this.dispatchEvent(new Event("error"));
+      });
     }
   }
 
@@ -165,22 +169,52 @@ export class IosNativeAudioElement extends EventTarget {
     // src setter initiates native AVPlayer loading
   }
 
-  public async play(): Promise<void> {
+  public play(): Promise<void> {
+    if (this._playPromise) return this._playPromise;
+    if (this._error) return Promise.reject(new Error(this._error.message));
+    if (!this._paused && !this._isBuffering && this._readyState >= 3) {
+      return Promise.resolve();
+    }
+    const loadId = this._loadId;
+    this._playPromise = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this._pendingPlayLoadId = null;
+        postIosMessage({ action: "audioPause" });
+        this.handleNativeEvent({
+          type: "error",
+          loadId,
+          message: "Native audio playback timed out after 20 seconds",
+        });
+      }, 20_000);
+      this._finishPlay = (error) => {
+        clearTimeout(timer);
+        this._playPromise = null;
+        this._finishPlay = null;
+        if (error) reject(error);
+        else resolve();
+      };
+    });
     this._paused = false;
     this._ended = false;
+    this._isBuffering = true;
     this._anchorPerfMs = performance.now();
+    const promise = this._playPromise;
     if (this._pendingBlobLoadId === this._loadId) {
       this._pendingPlayLoadId = this._loadId;
-      return;
+    } else {
+      postIosMessage({ action: "audioPlay" });
     }
-    postIosMessage({ action: "audioPlay" });
+    return promise;
   }
 
   public pause(): void {
+    const wasPaused = this._paused;
+    this._finishPlay?.(new DOMException("Playback paused", "AbortError"));
     this._baseTimeSec = this.currentTime;
     this._paused = true;
     this._pendingPlayLoadId = null;
     postIosMessage({ action: "audioPause" });
+    if (!wasPaused) this.dispatchEvent(new Event("pause"));
   }
 
   public get currentTime(): number {
@@ -307,6 +341,11 @@ export class IosNativeAudioElement extends EventTarget {
 
   public removeAttribute(name: string): void {
     if (name === "src") {
+      this._finishPlay?.(
+        new DOMException("Audio source removed", "AbortError"),
+      );
+      this._paused = true;
+      this._isBuffering = false;
       this._src = "";
       this._loadId += 1;
       this._pendingBlobLoadId = null;
@@ -342,6 +381,7 @@ export class IosNativeAudioElement extends EventTarget {
       return;
     }
 
+    const wasPaused = this._paused;
     if (
       typeof ev.duration === "number" &&
       Number.isFinite(ev.duration) &&
@@ -375,13 +415,13 @@ export class IosNativeAudioElement extends EventTarget {
 
     if (ev.type === "waiting") {
       this._isBuffering = true;
-    } else if (
-      ev.type === "playing" ||
-      ev.type === "canplay" ||
-      ev.type === "seeked"
-    ) {
+    } else if (ev.type === "playing") {
+      this._paused = false;
       this._isBuffering = false;
+      this._anchorPerfMs = performance.now();
+      this._finishPlay?.();
     } else if (ev.type === "pause") {
+      this._finishPlay?.(new DOMException("Playback paused", "AbortError"));
       this._paused = true;
       this._isBuffering = false;
     } else if (ev.type === "ended") {
@@ -394,10 +434,14 @@ export class IosNativeAudioElement extends EventTarget {
         message: ev.message || "Native AVPlayer playback error",
       };
       this._networkState = 3;
+      this._paused = true;
       this._isBuffering = false;
+      this._finishPlay?.(new Error(this._error.message));
     }
 
-    this.dispatchEvent(new Event(ev.type));
+    if (ev.type !== "pause" || !wasPaused) {
+      this.dispatchEvent(new Event(ev.type));
+    }
   }
 }
 

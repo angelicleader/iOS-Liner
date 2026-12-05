@@ -78,6 +78,7 @@ describe("TimelineSlider Component", () => {
 
     const slider = container?.querySelector('[role="slider"]');
     expect(slider).not.toBeNull();
+    expect(slider?.classList.contains("touch-none")).toBe(true);
     expect(container?.textContent).toContain("0:30");
     expect(container?.textContent).toContain("3:00");
   });
