@@ -130,7 +130,7 @@ final class NativeAudioPlayer {
           self.pendingSeekSec = nil
           self.performSeek(seconds: seekSec, loadId: self.currentLoadId, thenPlay: true)
         } else {
-          self.player.playImmediately(atRate: self.desiredRate)
+          self.player.rate = self.desiredRate
         }
       }
     }
@@ -266,7 +266,7 @@ final class NativeAudioPlayer {
       headers["Origin"] = "https://soundcloud.com"
       headers["Referer"] = "https://soundcloud.com/"
     }
-    return AVURLAsset(url: url, options: [AVURLAssetHTTPHeaderFieldsKey: headers])
+    return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
   }
 
   // MARK: - Observers & State Emission
@@ -329,7 +329,7 @@ final class NativeAudioPlayer {
             self.pendingSeekSec = nil
             self.performSeek(seconds: seekSec, loadId: loadId, thenPlay: self.shouldPlay)
           } else if self.shouldPlay {
-            self.player.playImmediately(atRate: self.desiredRate)
+            self.player.rate = self.desiredRate
           }
           self.emitStateEvent("loadedmetadata", loadId: loadId)
           self.emitStateEvent("durationchange", loadId: loadId)
@@ -396,6 +396,7 @@ final class NativeAudioPlayer {
 
   private func performSeek(seconds: Double, loadId: Int, thenPlay: Bool) {
     guard let item = currentItem, currentLoadId == loadId else { return }
+    item.cancelPendingSeeks()
     isSeeking = true
     let cmTime = CMTime(seconds: max(0.0, seconds), preferredTimescale: 1000)
     item.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
@@ -407,7 +408,7 @@ final class NativeAudioPlayer {
           self.emitStateEvent("seeked", loadId: loadId)
           self.emitStateEvent("timeupdate", loadId: loadId)
           if thenPlay && self.shouldPlay && self.player.timeControlStatus != .playing {
-            self.player.playImmediately(atRate: self.desiredRate)
+            self.player.rate = self.desiredRate
           }
         }
       }
