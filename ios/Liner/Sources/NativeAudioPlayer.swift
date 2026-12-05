@@ -52,16 +52,6 @@ final class NativeAudioPlayer {
 
   // MARK: - Audio Session & Background Task
 
-  static func configureAudioSession() {
-    let session = AVAudioSession.sharedInstance()
-    do {
-      try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
-      try session.setActive(true)
-    } catch {
-      NSLog("[Liner] AVAudioSession configure failed: %@", error.localizedDescription)
-    }
-  }
-
   private func beginBackgroundTransitionTask() {
     guard bgTaskId == .invalid else { return }
     bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "LinerNativeAudioTransition") { [weak self] in
@@ -101,8 +91,6 @@ final class NativeAudioPlayer {
         return
       }
 
-      Self.configureAudioSession()
-
       guard let asset = self.resolveAsset(for: rawUrl) else {
         self.endBackgroundTransitionTask()
         self.emitError(loadId: loadId, message: "Invalid audio URL")
@@ -123,7 +111,13 @@ final class NativeAudioPlayer {
   func play() {
     DispatchQueue.main.async {
       self.shouldPlay = true
-      Self.configureAudioSession()
+      do {
+        try AVAudioSession.sharedInstance().setActive(true)
+      } catch {
+        self.shouldPlay = false
+        self.emitError(loadId: self.currentLoadId, message: error.localizedDescription)
+        return
+      }
       self.player.volume = self.isMuted ? 0.0 : self.desiredVolume
       self.player.isMuted = self.isMuted
 
@@ -217,7 +211,12 @@ final class NativeAudioPlayer {
       let resume = shouldResume && self.interruptedLoadId == self.currentLoadId
       self.interruptedLoadId = nil
       if resume {
-        Self.configureAudioSession()
+        do {
+          try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+          NSLog("[Liner] AVAudioSession resume failed: %@", error.localizedDescription)
+          return
+        }
         self.shouldPlay = true
         self.player.rate = self.desiredRate
       }
@@ -349,8 +348,7 @@ final class NativeAudioPlayer {
         case .failed:
           self.endBackgroundTransitionTask()
           self.shouldPlay = false
-          let msg = item.error?.localizedDescription ?? "AVPlayer failed to load audio"
-          self.emitError(loadId: loadId, message: msg)
+          self.emitError(loadId: loadId, message: self.errorDescription(item.error, item: item))
 
         case .unknown:
           break
@@ -401,7 +399,7 @@ final class NativeAudioPlayer {
       self.endBackgroundTransitionTask()
       self.shouldPlay = false
       let err = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
-      self.emitError(loadId: loadId, message: err?.localizedDescription ?? "Failed to play to end")
+      self.emitError(loadId: loadId, message: self.errorDescription(err, item: item))
     }
   }
 
@@ -471,6 +469,20 @@ final class NativeAudioPlayer {
     var payload = snapshot(loadId: loadId)
     payload["type"] = type
     onEvent(payload)
+  }
+
+  private func errorDescription(_ error: Error?, item: AVPlayerItem) -> String {
+    var parts: [String] = []
+    var current = error as NSError?
+    for _ in 0..<5 {
+      guard let value = current else { break }
+      parts.append("\(value.domain) \(value.code): \(value.localizedDescription)")
+      current = value.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+    for event in item.errorLog()?.events.suffix(3) ?? [] {
+      parts.append("\(event.errorDomain) \(event.errorStatusCode)")
+    }
+    return parts.isEmpty ? "AVPlayer failed to play audio" : parts.joined(separator: "; ")
   }
 
   private func emitError(loadId: Int, message: String) {

@@ -406,3 +406,101 @@ describe("PlayerRuntime audio caching", () => {
     }
   }, 15_000);
 });
+
+describe("PlayerRuntime native state synchronization", () => {
+  const audio = (playerRuntime as unknown as { audio: HTMLAudioElement }).audio;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.__linerIosNative = { port: 47821 };
+    (playerRuntime as unknown as { currentTrackId: string }).currentTrackId =
+      track.id;
+    (playerRuntime as unknown as { attachedTrackId: string }).attachedTrackId =
+      track.id;
+    usePlayerStore.setState({
+      status: "playing",
+      currentTrack: track,
+      positionMs: 0,
+      durationMs: 100_000,
+    });
+    Object.defineProperty(audio, "paused", {
+      value: false,
+      configurable: true,
+    });
+    Object.defineProperty(audio, "readyState", {
+      value: 2,
+      configurable: true,
+    });
+  });
+
+  afterEach(() => {
+    delete window.__linerIosNative;
+    Reflect.deleteProperty(audio, "paused");
+    Reflect.deleteProperty(audio, "readyState");
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("accepts native positions while waiting and resumes after playing", () => {
+    audio.dispatchEvent(new Event("waiting"));
+    vi.advanceTimersByTime(400);
+    expect(usePlayerStore.getState().status).toBe("loading");
+    audio.currentTime = 12;
+    audio.dispatchEvent(new Event("timeupdate"));
+    expect(usePlayerStore.getState().positionMs).toBe(12_000);
+    Object.defineProperty(audio, "readyState", {
+      value: 4,
+      configurable: true,
+    });
+    audio.dispatchEvent(new Event("playing"));
+    audio.currentTime = 13;
+    audio.dispatchEvent(new Event("timeupdate"));
+    expect(usePlayerStore.getState().status).toBe("playing");
+    expect(usePlayerStore.getState().positionMs).toBe(13_000);
+  });
+
+  it("ignores old-track positions while resolving the next source", () => {
+    usePlayerStore.setState({ status: "loading" });
+    (playerRuntime as unknown as { attachedTrackId: string }).attachedTrackId =
+      "previous";
+    audio.currentTime = 45;
+    audio.dispatchEvent(new Event("timeupdate"));
+    expect(usePlayerStore.getState().positionMs).toBe(0);
+  });
+
+  it("does not leave a native pause stuck at loading", () => {
+    usePlayerStore.setState({ status: "loading" });
+    audio.dispatchEvent(new Event("pause"));
+    expect(usePlayerStore.getState().status).toBe("paused");
+  });
+
+  it("does not publish duplicate native positions or durations", () => {
+    const position = vi.spyOn(usePlayerStore.getState(), "setPosition");
+    const duration = vi.spyOn(usePlayerStore.getState(), "setDuration");
+    audio.currentTime = 0;
+    Object.defineProperty(audio, "duration", {
+      value: 100,
+      configurable: true,
+    });
+    audio.dispatchEvent(new Event("timeupdate"));
+    audio.dispatchEvent(new Event("durationchange"));
+    expect(position).not.toHaveBeenCalled();
+    expect(duration).not.toHaveBeenCalled();
+    Reflect.deleteProperty(audio, "duration");
+  });
+
+  it("keeps native resume loading until the play promise settles", async () => {
+    Object.defineProperty(audio, "paused", { value: true, configurable: true });
+    let resolvePlay = () => {};
+    vi.spyOn(audio, "play").mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolvePlay = resolve;
+      }),
+    );
+    playerRuntime!.resume();
+    expect(usePlayerStore.getState().status).toBe("loading");
+    resolvePlay();
+    await Promise.resolve();
+    expect(usePlayerStore.getState().status).toBe("playing");
+  });
+});
