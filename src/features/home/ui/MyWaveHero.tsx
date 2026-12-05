@@ -93,12 +93,9 @@ const waveTitleBaseStyle: React.CSSProperties = {
 // iOS 16 CoreText miscalculates ascent metrics for Roboto Flex at opsz 144 + wdth 151,
 // clipping the top of Cyrillic capitals on the first line ("Моя").
 const iosWaveTitleStyle: React.CSSProperties = {
-  fontFamily: "var(--font-roboto-flex), sans-serif",
+  fontFamily: "system-ui, sans-serif",
   fontWeight: 760,
-  fontOpticalSizing: "none",
-  fontVariationSettings: "'wght' 760, 'GRAD' 0, 'XOPQ' 100, 'wdth' 142",
-  lineHeight: 1.24,
-  letterSpacing: "-0.01em",
+  lineHeight: 1.16,
 };
 
 const TITLE_LINES: Record<string, [string, string]> = {

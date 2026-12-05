@@ -125,6 +125,8 @@
     "reposted_by": "Reposted by {name}",
     "and": " and ",
     "no_results": "No results found",
+    "search_failed": "Couldn’t load song results",
+    "retry_search": "Retry search",
     "try_another_search": "Try another search term.",
     "recent_searches": "Recent searches",
     "clear_recent": "Clear",

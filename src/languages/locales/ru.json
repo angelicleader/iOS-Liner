@@ -121,6 +121,8 @@
     "reposted_by": "Репостнул {name}",
     "and": " и ",
     "no_results": "Ничего не найдено",
+    "search_failed": "Не удалось загрузить результаты поиска песен",
+    "retry_search": "Повторить поиск",
     "try_another_search": "Попробуйте другой поисковый запрос.",
     "recent_searches": "Недавние поиски",
     "clear_recent": "Очистить",

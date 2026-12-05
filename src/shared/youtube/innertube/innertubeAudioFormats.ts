@@ -1,3 +1,4 @@
+import { isIosRuntime } from "@/ios/detect";
 import { asArray, asRecord } from "@/shared/utils/json";
 
 export interface AudioFormat {
@@ -85,6 +86,11 @@ export function selectBestAudioFormat(
   preferredCodec?: "opus" | "aac",
 ): AudioFormat | null {
   if (formats.length === 0) return null;
+  if (isIosRuntime()) {
+    formats = formats.filter(
+      (format) => !/webm|ogg|opus/i.test(format.mimeType),
+    );
+  }
   const resolvedCodec =
     preferredCodec ?? (browserPrefersAac() ? "aac" : undefined);
   const aacOnly =

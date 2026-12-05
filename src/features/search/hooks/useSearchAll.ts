@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
+import { useDebouncedSearch } from "./useDebouncedSearch";
 import {
   api,
   type ApiSearchItem,
@@ -41,7 +42,7 @@ export interface UseSearchAllResult {
   items: MixedSearchAllItem[];
   loading: boolean;
   hasLoaded: boolean;
-  partialWarning?: string;
+  catalogFailed: boolean;
   runNow: () => void;
 }
 
@@ -121,88 +122,55 @@ export function useSearchAll(
   const [items, setItems] = useState<MixedSearchAllItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [partialWarning, setPartialWarning] = useState<string | undefined>();
+  const [catalogFailed, setCatalogFailed] = useState(false);
+  const reset = useCallback((pending: boolean) => {
+    setItems([]);
+    setLoading(pending);
+    setHasLoaded(false);
+    setCatalogFailed(false);
+  }, []);
 
-  const latestRequestIdRef = useRef(0);
-  const lastFetchedQueryRef = useRef("");
-  const trimmed = query.trim();
-  const shouldRunSearch = options.enabled && trimmed.length >= 2;
-
-  const runRequest = useCallback(async (requestId: number, q: string) => {
-    setLoading(true);
-    try {
-      const [catalogRes, profilesRes, playlistsRes] = await Promise.allSettled([
-        api.search(q, "all"),
-        api.searchProfiles(q, 5),
-        api.searchPublicPlaylists(q, 5),
-      ]);
-      if (requestId !== latestRequestIdRef.current) return;
-
-      const catalogItems =
-        catalogRes.status === "fulfilled" ? catalogRes.value.items : [];
-      const profiles =
-        profilesRes.status === "fulfilled"
-          ? (profilesRes.value.items ?? []).map(toProfileItem)
-          : [];
-      const linerPlaylists =
-        playlistsRes.status === "fulfilled"
-          ? (playlistsRes.value.items ?? []).map(toLinerPlaylistItem)
-          : [];
-
-      setItems(mixAllResults(q, catalogItems, profiles, linerPlaylists));
-      setPartialWarning(undefined);
-      lastFetchedQueryRef.current = q;
+  const search = useCallback(async (q: string, signal: AbortSignal) => {
+    let catalog: ApiSearchItem[] = [];
+    let profiles: LinerProfileSearchResultItem[] = [];
+    let playlists: LinerPlaylistSearchResultItem[] = [];
+    const publish = () => {
+      if (signal.aborted) return;
+      const mixed = mixAllResults(q, catalog, profiles, playlists);
+      setItems(mixed);
+      if (mixed.length) setLoading(false);
+    };
+    const updateCatalog = (result: { items: ApiSearchItem[] }) => {
+      catalog = result.items;
+      publish();
+    };
+    await Promise.allSettled([
+      api
+        .search(q, "all", { signal, onPartial: updateCatalog })
+        .then(updateCatalog, () => {
+          if (!signal.aborted) setCatalogFailed(true);
+        }),
+      api.searchProfiles(q, 5, signal).then((res) => {
+        profiles = res.items.map(toProfileItem);
+        publish();
+      }),
+      api.searchPublicPlaylists(q, 5, signal).then((res) => {
+        playlists = res.items.map(toLinerPlaylistItem);
+        publish();
+      }),
+    ]);
+    if (!signal.aborted) {
+      setLoading(false);
       setHasLoaded(true);
-    } catch {
-      if (requestId !== latestRequestIdRef.current) return;
-      setItems([]);
-      setPartialWarning(undefined);
-      setHasLoaded(true);
-    } finally {
-      if (requestId === latestRequestIdRef.current) setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    if (trimmed.length < 2) {
-      latestRequestIdRef.current += 1;
-      setItems([]);
-      setHasLoaded(false);
-      setLoading(false);
-      setPartialWarning(undefined);
-      lastFetchedQueryRef.current = "";
-      return;
-    }
-
-    if (!options.enabled) return;
-
-    if (lastFetchedQueryRef.current === trimmed && items.length > 0) {
-      setLoading(false);
-      setHasLoaded(true);
-      return;
-    }
-
-    setLoading(true);
-    const requestId = ++latestRequestIdRef.current;
-    const timer = setTimeout(() => {
-      if (lastFetchedQueryRef.current === trimmed && items.length > 0) {
-        setLoading(false);
-        setHasLoaded(true);
-        return;
-      }
-      void runRequest(requestId, trimmed);
-    }, options.debounceMs ?? 320);
-
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [items.length, options.debounceMs, options.enabled, runRequest, trimmed]);
-
-  const runNow = useCallback(() => {
-    if (!shouldRunSearch) return;
-    const requestId = ++latestRequestIdRef.current;
-    void runRequest(requestId, trimmed);
-  }, [runRequest, shouldRunSearch, trimmed]);
-
-  return { items, loading, hasLoaded, partialWarning, runNow };
+  const runNow = useDebouncedSearch(
+    query,
+    options.enabled,
+    options.debounceMs,
+    search,
+    reset,
+  );
+  return { items, loading, hasLoaded, catalogFailed, runNow };
 }

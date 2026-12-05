@@ -1,3 +1,4 @@
+import { isIosRuntime } from "@/ios/detect";
 import { getAuthSession, getValidAccessToken } from "@/shared/api/auth-session";
 import { getApiBaseUrl } from "@/shared/api/baseUrl";
 import { buildRoute } from "@/shared/api/route";
@@ -15,6 +16,14 @@ const STREAM_FAILED_BACKOFF_MS = 10 * 60_000;
 const NETWORK_BACKOFF_MS = 60_000;
 
 let pausedUntil = 0;
+const unavailableUntil = new Map<string, number>();
+function deferTrack(id: string, ms: number) {
+  const now = Date.now();
+  for (const [key, until] of unavailableUntil) {
+    if (until <= now) unavailableUntil.delete(key);
+  }
+  unavailableUntil.set(id, now + ms);
+}
 
 function pause(ms: number, reason: string): void {
   pausedUntil = Date.now() + ms;
@@ -33,7 +42,11 @@ export async function resolveLinerStream(
   videoId: string,
   signal?: AbortSignal,
 ): Promise<LinerAudioStream | null> {
-  if (Date.now() < pausedUntil || !getAuthSession()?.accessToken) return null;
+  if (
+    Date.now() < Math.max(pausedUntil, unavailableUntil.get(videoId) ?? 0) ||
+    !getAuthSession()?.accessToken
+  )
+    return null;
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
     const token = await Promise.race([
@@ -66,23 +79,18 @@ export async function resolveLinerStream(
         mime.includes("webm") ||
         mime.includes("ogg") ||
         (!mime.includes("mp4") && plan.url.toLowerCase().includes(".webm"));
-      if (isWebmOrOgg && typeof document !== "undefined") {
-        try {
-          const probe = document.createElement("audio");
-          if (
-            typeof probe.canPlayType === "function" &&
-            !probe.canPlayType(mime || 'audio/webm; codecs="opus"')
-          ) {
-            return null;
-          }
-        } catch {
-          // ignore probe error
-        }
-      }
+      if (isWebmOrOgg && isIosRuntime()) return null;
       return plan;
     }
-    if (plan.retryAfterSeconds)
-      pause(plan.retryAfterSeconds * 1000, plan.reason);
+    if (plan.retryAfterSeconds) {
+      if (
+        ["not_cached", "unavailable", "unsupported_provider"].includes(
+          plan.reason,
+        )
+      )
+        deferTrack(videoId, plan.retryAfterSeconds * 1000);
+      else pause(plan.retryAfterSeconds * 1000, plan.reason);
+    }
     return null;
   } catch (error) {
     if (isAbortError(error, signal) && signal?.aborted) throw error;
@@ -91,8 +99,6 @@ export async function resolveLinerStream(
   }
 }
 
-// the api answered but r2 itself is unreachable for this client (tls mitm, blocked
-// cloudflare): stop handing out r2 urls for a while so retries go to youtube
-export function markLinerStreamFailed(reason: string): void {
-  pause(STREAM_FAILED_BACKOFF_MS, `r2 stream failed: ${reason}`);
+export function markLinerStreamFailed(videoId: string): void {
+  deferTrack(videoId, STREAM_FAILED_BACKOFF_MS);
 }

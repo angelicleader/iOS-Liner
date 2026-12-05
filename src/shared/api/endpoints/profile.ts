@@ -25,12 +25,14 @@ export const profileApi = {
   searchProfiles(
     q: string,
     limit = 20,
+    signal?: AbortSignal,
   ): Promise<{ items: PublicProfileSearchItem[] }> {
     const params = new URLSearchParams({ q, limit: String(limit) });
     return request({
       method: "GET",
       path: `/v1/profiles?${params.toString()}`,
       allowRefresh: false,
+      signal,
     }) as Promise<{ items: PublicProfileSearchItem[] }>;
   },
   getProfile(ref: string): Promise<ProfileViewAnswer> {

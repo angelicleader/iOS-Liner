@@ -5,7 +5,10 @@ import {
   resolveSoundCloudUrl,
   soundcloudCatalog,
 } from "@/shared/media/soundcloud";
-import { withSoundCloudTracks } from "./catalogSearch";
+import {
+  withSoundCloudTracks,
+  type CatalogSearchOptions,
+} from "./catalogSearch";
 import {
   isSameRecording,
   recordingProfile,
@@ -42,15 +45,24 @@ export function withoutRepeatedRecordings(
 // and played tracks by id. Soundcloud ids (`sc:`, `sc_user_`, `sc_playlist_`) go to soundcloud,
 // everything else goes to youtube music.
 export const clientCatalog = {
-  async search(query: string, type: SearchType): Promise<SearchResponse> {
+  async search(
+    query: string,
+    type: SearchType,
+    options: CatalogSearchOptions = {},
+  ): Promise<SearchResponse> {
+    const timeout = AbortSignal.timeout(10_000);
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, timeout])
+      : timeout;
     if (isSoundCloudUrl(query))
-      return { items: await resolveSoundCloudUrl(query, type).catch(() => []) };
+      return { items: await resolveSoundCloudUrl(query, type, signal) };
     return withSoundCloudTracks(
       query,
       type,
       innertubeCatalog
-        .search(query, type)
+        .search(query, type, signal)
         .then((items) => ({ items: withoutRepeatedRecordings(items) })),
+      options,
     );
   },
 

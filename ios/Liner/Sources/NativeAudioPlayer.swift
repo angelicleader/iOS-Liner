@@ -24,6 +24,7 @@ final class NativeAudioPlayer {
   private var desiredRate: Float = 1.0
   private var preservesPitch = true
   private var shouldPlay = false
+  private var interruptedLoadId: Int?
   private var pendingSeekSec: Double?
   private var readyEmittedForLoad = false
   private var isSeeking = false
@@ -35,6 +36,7 @@ final class NativeAudioPlayer {
     self.player = AVPlayer()
     self.player.actionAtItemEnd = .pause
     self.player.allowsExternalPlayback = true
+    self.player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
     setupPlayerObservers()
   }
 
@@ -78,6 +80,7 @@ final class NativeAudioPlayer {
 
   func load(url rawUrl: String, loadId: Int) {
     DispatchQueue.main.async {
+      self.interruptedLoadId = nil
       self.currentLoadId = loadId
       self.readyEmittedForLoad = false
       self.endedEmittedForLoad = false
@@ -138,6 +141,7 @@ final class NativeAudioPlayer {
 
   func pause() {
     DispatchQueue.main.async {
+      self.interruptedLoadId = nil
       self.shouldPlay = false
       self.player.pause()
       self.endBackgroundTransitionTask()
@@ -201,6 +205,7 @@ final class NativeAudioPlayer {
 
   func handleInterruptionBegan() {
     DispatchQueue.main.async {
+      if self.shouldPlay { self.interruptedLoadId = self.currentLoadId }
       self.shouldPlay = false
       self.player.pause()
       self.endBackgroundTransitionTask()
@@ -209,8 +214,12 @@ final class NativeAudioPlayer {
 
   func handleInterruptionEnded(shouldResume: Bool) {
     DispatchQueue.main.async {
-      if shouldResume {
+      let resume = shouldResume && self.interruptedLoadId == self.currentLoadId
+      self.interruptedLoadId = nil
+      if resume {
         Self.configureAudioSession()
+        self.shouldPlay = true
+        self.player.rate = self.desiredRate
       }
     }
   }
@@ -294,10 +303,12 @@ final class NativeAudioPlayer {
     }
     playerObservations = [tcObs]
 
-    let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
+    let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
     timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
       guard let self = self, self.currentItem != nil else { return }
-      self.emitStateEvent("timeupdate", loadId: self.currentLoadId)
+      if UIApplication.shared.applicationState == .active {
+        self.emitStateEvent("timeupdate", loadId: self.currentLoadId)
+      }
     }
   }
 

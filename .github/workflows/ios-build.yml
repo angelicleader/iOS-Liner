@@ -55,8 +55,8 @@ jobs:
       - name: Install Node dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run iOS runtime unit tests
-        run: pnpm exec vitest run src/ios/ios.test.ts
+      - name: Run unit tests
+        run: pnpm test
 
       - name: Install XcodeGen, dpkg, and ldid
         run: |

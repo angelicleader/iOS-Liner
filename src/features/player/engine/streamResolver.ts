@@ -13,6 +13,7 @@ import {
 import { resolveLinerStream } from "@/shared/media/liner/linerPlayback";
 import { isLocalTrackId, localTrackAudioUrl } from "@/shared/media/local";
 import { savedAudioUrl, savedTrackRecord } from "@/shared/media/saved";
+import { isIosNativeShell } from "@/ios/detect";
 import { isAbortError } from "@/shared/utils/abort";
 import { log } from "@/shared/utils/logger";
 import { rememberStreamOrigin } from "./nowPlayingLog";
@@ -111,7 +112,10 @@ async function resolveSoundCloud(
 ): Promise<PlaybackStream> {
   try {
     return fromSoundCloudStream(
-      await resolveSoundCloudStream(track.id, { signal }),
+      await resolveSoundCloudStream(track.id, {
+        signal,
+        ...(isIosNativeShell() ? { nativeHls: true } : {}),
+      }),
     );
   } catch (soundCloudError) {
     if (isAbortError(soundCloudError, signal)) throw soundCloudError;

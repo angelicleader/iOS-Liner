@@ -115,7 +115,6 @@ function WaveGlyph({ playing = false, className = "" }: WaveGlyphProps) {
     };
 
     const render = (now: number) => {
-      syncMetrics();
       if (drawW <= 1 || drawH <= 1) return;
 
       const dt = Math.min((now - lastTs) / 1000, 0.05);

@@ -116,22 +116,11 @@ final class WebViewController: UIViewController,
     if type == .began {
       isAudioInterrupted = true
       nativeAudio?.handleInterruptionBegan()
-      DispatchQueue.main.async {
-        self.webView?.evaluateJavaScript("window.__linerIosAudioInterrupted = true;", completionHandler: nil)
-      }
-      dispatchRemoteCommand(["type": "pause"])
     } else if type == .ended {
       isAudioInterrupted = false
-      DispatchQueue.main.async {
-        self.webView?.evaluateJavaScript("window.__linerIosAudioInterrupted = false;", completionHandler: nil)
-      }
       let optVal = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
       let opts = AVAudioSession.InterruptionOptions(rawValue: optVal)
       nativeAudio?.handleInterruptionEnded(shouldResume: opts.contains(.shouldResume))
-      if opts.contains(.shouldResume) {
-        NowPlayingManager.configurePlaybackAudioSession()
-        dispatchRemoteCommand(["type": "play"])
-      }
     }
   }
 
