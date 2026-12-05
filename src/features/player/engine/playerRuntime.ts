@@ -9,12 +9,10 @@ import { isLocalTrackId } from "@/shared/media/local";
 import { isSavedTrack } from "@/shared/media/saved";
 import { pitchShifter } from "./pitchShifter";
 import { isIosNativeShell, isIosRuntime } from "@/ios/detect";
+import { createIosNativeAudioElement } from "@/ios/nativeAudioElement";
 
 type IosPlaybackWindow = Window & {
   __liner_audio?: HTMLAudioElement;
-  __linerIosAudioInterrupted?: boolean;
-  __linerIosBackgroundTransitionUntil?: number;
-  __linerIosEnsureBackgroundPlayback?: () => void;
 };
 import { FLAT_EQ, isEqActive } from "./equalizer";
 import {
@@ -142,43 +140,39 @@ export class PlayerRuntime {
         ? (document.getElementById("liner-audio") as HTMLAudioElement | null)
         : null);
     if (!audio) {
-      audio = new Audio();
-      audio.id = "liner-audio";
-      audio.crossOrigin = "anonymous";
-      audio.preload = "auto";
-      if (isIosRuntime()) {
-        audio.setAttribute("playsinline", "");
-        audio.setAttribute("webkit-playsinline", "");
-      }
-      if (typeof document !== "undefined") {
-        document.body.appendChild(audio);
+      if (isIosNativeShell()) {
+        audio = createIosNativeAudioElement();
+      } else {
+        audio = new Audio();
+        audio.id = "liner-audio";
+        audio.crossOrigin = "anonymous";
+        audio.preload = "auto";
+        if (isIosRuntime()) {
+          audio.setAttribute("playsinline", "");
+          audio.setAttribute("webkit-playsinline", "");
+        }
+        if (typeof document !== "undefined") {
+          document.body.appendChild(audio);
+        }
       }
     }
     if (win) {
       win.__liner_audio = audio;
-      if (isIosNativeShell()) {
-        win.__linerIosEnsureBackgroundPlayback = () => {
-          this.ensureIosBackgroundPlayback();
-        };
-      }
     }
     this.audio = audio;
     this.setupAudioListeners(this.audio);
-    if (isIosNativeShell() && typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) {
-          setTimeout(() => this.ensureIosBackgroundPlayback(), 100);
-        }
-      });
-    }
 
     const initialVolume = usePlayerStore.getState().volume;
     this.audio.volume = initialVolume;
-    if (isIosRuntime()) {
+    if (isIosRuntime() && !isIosNativeShell()) {
       this.audio.muted = initialVolume <= 0.0001;
     }
     this.applyPlaybackRateAndPitch();
-    void this.applyOutputDevice(usePlayerStore.getState().audioOutputDeviceId);
+    if (!isIosNativeShell()) {
+      void this.applyOutputDevice(
+        usePlayerStore.getState().audioOutputDeviceId,
+      );
+    }
     log("cyan", "boot", `volume ${initialVolume}`);
 
     usePlayerStore.subscribe((state, prevState) => {
@@ -187,14 +181,17 @@ export class PlayerRuntime {
       }
       if (state.volume !== prevState.volume) {
         this.cancelFade();
-        if (isIosRuntime()) {
+        if (isIosRuntime() && !isIosNativeShell()) {
           this.audio.muted = state.volume <= 0.0001;
         }
-        if (!this.audio.paused) {
+        if (!this.audio.paused || isIosNativeShell()) {
           this.audio.volume = state.volume;
         }
       }
-      if (state.audioOutputDeviceId !== prevState.audioOutputDeviceId) {
+      if (
+        !isIosNativeShell() &&
+        state.audioOutputDeviceId !== prevState.audioOutputDeviceId
+      ) {
         void this.applyOutputDevice(state.audioOutputDeviceId);
       }
       if (
@@ -212,7 +209,9 @@ export class PlayerRuntime {
       }
     });
 
-    this.setupDeviceChangeListener();
+    if (!isIosNativeShell()) {
+      this.setupDeviceChangeListener();
+    }
     this.setupMediaSession();
     log("green", "boot", "player runtime initialized");
   }
@@ -503,20 +502,6 @@ export class PlayerRuntime {
     audioEl.addEventListener("pause", () => {
       if (this.isResetting || audioEl !== this.audio) return;
       const st = usePlayerStore.getState().status;
-      if (isIosNativeShell() && st === "playing" && !this.isUserPause) {
-        const iosWin =
-          typeof window !== "undefined" ? (window as IosPlaybackWindow) : null;
-        const interrupted = Boolean(iosWin?.__linerIosAudioInterrupted);
-        const inBgTransition =
-          (typeof document !== "undefined" && document.hidden) ||
-          Date.now() < (iosWin?.__linerIosBackgroundTransitionUntil ?? 0);
-        if (!interrupted && inBgTransition) {
-          log("yellow", "audio", "resuming after iOS background pause");
-          pitchShifter.resumeContext();
-          void audioEl.play().catch(() => {});
-          return;
-        }
-      }
       log("cyan", "audio", "paused");
       if (st === "playing") {
         usePlayerStore.getState().setStatus("paused");
@@ -621,6 +606,8 @@ export class PlayerRuntime {
     } catch {
       // Audio element not initialized or properties unsupported
     }
+
+    if (isIosNativeShell()) return;
 
     try {
       const isPitchLinked = store.isPitchLinked ?? true;
@@ -795,7 +782,12 @@ export class PlayerRuntime {
   }
 
   public async preloadTrack(track: Track): Promise<void> {
-    if (isLocalTrackId(track.id) || isSavedTrack(track.id)) return;
+    if (
+      isIosNativeShell() ||
+      isLocalTrackId(track.id) ||
+      isSavedTrack(track.id)
+    )
+      return;
     if (this.currentTrackId === track.id) return;
     if (this.preloadingTrackId === track.id) return;
 
@@ -930,7 +922,7 @@ export class PlayerRuntime {
 
     try {
       const cachedAudio =
-        bypassCache || isSavedTrack(track.id)
+        bypassCache || isIosNativeShell() || isSavedTrack(track.id)
           ? null
           : await linerDb.getAudio(track.id);
       if (epoch !== this.loadEpoch || controller.signal.aborted) {
@@ -1029,7 +1021,7 @@ export class PlayerRuntime {
 
       const streamRequestedAtMs = Date.now();
       const stream = await resolvePlaybackStream(track, controller.signal, {
-        progressive: true,
+        progressive: !isIosNativeShell(),
       });
       this.ttfbMs = Math.round(performance.now() - this.loadStartTime);
 
@@ -1192,22 +1184,6 @@ export class PlayerRuntime {
       if (epoch !== this.loadEpoch) return;
       this.audio.pause();
     });
-  }
-
-  private ensureIosBackgroundPlayback() {
-    if (!isIosNativeShell() || this.isUserPause || this.isResetting) return;
-    const iosWin =
-      typeof window !== "undefined" ? (window as IosPlaybackWindow) : null;
-    if (iosWin?.__linerIosAudioInterrupted) return;
-    if (usePlayerStore.getState().status !== "playing") return;
-    if (
-      this.audio.paused &&
-      this.audio.src &&
-      this.audio.src !== window.location.href
-    ) {
-      pitchShifter.resumeContext();
-      void this.audio.play().catch(() => {});
-    }
   }
 
   public resume() {
@@ -1419,7 +1395,12 @@ export class PlayerRuntime {
     stream: PlaybackStream,
     signal: AbortSignal,
   ) {
-    if (isLocalTrackId(track.id) || isSavedTrack(track.id)) return;
+    if (
+      isIosNativeShell() ||
+      isLocalTrackId(track.id) ||
+      isSavedTrack(track.id)
+    )
+      return;
     if (track.durationMs && track.durationMs > 20 * 60 * 1000) return;
     const generation = audioCache.currentGeneration();
     void (async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach, vi } from "vitest";
 import {
   signCoverUrl as electronSignCoverUrl,
   signRawPayload as electronSignRawPayload,
@@ -10,11 +10,15 @@ import {
 } from "./wasmSigner";
 import { installIosPolyfills } from "./polyfills";
 import { shouldProxyUrl } from "./proxyFetch";
+import { IosNativeAudioElement } from "./nativeAudioElement";
 import { selectBestAudioFormat } from "@/shared/youtube/innertube/innertubeAudioFormats";
 
 describe("Liner iOS runtime", () => {
   afterEach(() => {
     delete (window as { linerElectron?: unknown }).linerElectron;
+    delete (window as { webkit?: unknown }).webkit;
+    delete (window as { __linerIosAudioEvent?: unknown }).__linerIosAudioEvent;
+    vi.restoreAllMocks();
   });
 
   it("WASM signer produces identical cover and raw signatures to Electron main process", async () => {
@@ -91,5 +95,91 @@ describe("Liner iOS runtime", () => {
       },
     ]);
     expect(selected?.itag).toBe(140);
+  });
+
+  it("bridges IosNativeAudioElement playback, volume, rate, and native events", async () => {
+    const messages: Array<Record<string, unknown>> = [];
+    (window as { webkit?: unknown }).webkit = {
+      messageHandlers: {
+        linerIos: {
+          postMessage: (msg: unknown) => {
+            messages.push(msg as Record<string, unknown>);
+          },
+        },
+      },
+    };
+
+    const audio = new IosNativeAudioElement();
+    expect(audio.canPlayType('audio/mp4; codecs="mp4a.40.2"')).toBe("probably");
+    expect(audio.canPlayType('audio/webm; codecs="opus"')).toBe("");
+
+    audio.src = "https://rr1.googlevideo.com/videoplayback?itag=140";
+    expect(messages.at(-1)).toMatchObject({
+      action: "audioLoad",
+      url: "https://rr1.googlevideo.com/videoplayback?itag=140",
+      loadId: 1,
+    });
+
+    audio.volume = 0.42;
+    expect(messages.at(-1)).toEqual({ action: "audioSetVolume", volume: 0.42 });
+
+    audio.preservesPitch = false;
+    audio.playbackRate = 1.25;
+    expect(messages.at(-1)).toEqual({
+      action: "audioSetRate",
+      rate: 1.25,
+      preservesPitch: false,
+    });
+
+    const events: string[] = [];
+    audio.addEventListener("loadedmetadata", () =>
+      events.push("loadedmetadata"),
+    );
+    audio.addEventListener("canplay", () => events.push("canplay"));
+    audio.addEventListener("playing", () => events.push("playing"));
+    audio.addEventListener("ended", () => events.push("ended"));
+
+    await audio.play();
+    expect(messages.at(-1)).toEqual({ action: "audioPlay" });
+
+    window.__linerIosAudioEvent?.({
+      type: "loadedmetadata",
+      loadId: 1,
+      duration: 215,
+      readyState: 4,
+      currentTime: 0,
+    });
+    window.__linerIosAudioEvent?.({
+      type: "canplay",
+      loadId: 1,
+      readyState: 4,
+    });
+    window.__linerIosAudioEvent?.({
+      type: "playing",
+      loadId: 1,
+      currentTime: 10,
+      paused: false,
+      readyState: 4,
+    });
+    expect(audio.duration).toBe(215);
+    expect(audio.paused).toBe(false);
+    expect(audio.currentTime).toBeGreaterThanOrEqual(10);
+
+    // Stale loadId events are ignored
+    window.__linerIosAudioEvent?.({
+      type: "ended",
+      loadId: 99,
+      ended: true,
+    });
+    expect(audio.ended).toBe(false);
+
+    window.__linerIosAudioEvent?.({
+      type: "ended",
+      loadId: 1,
+      currentTime: 215,
+      ended: true,
+    });
+    expect(audio.ended).toBe(true);
+    expect(events).toEqual(["loadedmetadata", "canplay", "playing", "ended"]);
   });
 });

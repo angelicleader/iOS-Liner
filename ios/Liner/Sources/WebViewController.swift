@@ -14,6 +14,7 @@ final class WebViewController: UIViewController,
   private var webView: WKWebView!
   private var localServer: LocalHTTPServer!
   private var nowPlaying: NowPlayingManager!
+  private var nativeAudio: NativeAudioPlayer!
   private let youtubeWorker = YoutubeWorkerController()
 
   private var pendingFilePickerRequestId: String?
@@ -43,8 +44,10 @@ final class WebViewController: UIViewController,
     view.backgroundColor = .black
 
     startLocalServer()
+    setupNativeAudio()
     setupNowPlaying()
     setupAudioSessionObservers()
+    youtubeWorker.attach(to: view)
     setupWebView()
     setupOverlays()
     loadApp()
@@ -69,6 +72,12 @@ final class WebViewController: UIViewController,
     } catch {
       serverStartError = error.localizedDescription
       NSLog("[Liner] Failed to start localhost server: %@", error.localizedDescription)
+    }
+  }
+
+  private func setupNativeAudio() {
+    nativeAudio = NativeAudioPlayer { [weak self] event in
+      self?.dispatchNativeAudioEvent(event)
     }
   }
 
@@ -106,6 +115,7 @@ final class WebViewController: UIViewController,
 
     if type == .began {
       isAudioInterrupted = true
+      nativeAudio?.handleInterruptionBegan()
       DispatchQueue.main.async {
         self.webView?.evaluateJavaScript("window.__linerIosAudioInterrupted = true;", completionHandler: nil)
       }
@@ -117,11 +127,9 @@ final class WebViewController: UIViewController,
       }
       let optVal = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
       let opts = AVAudioSession.InterruptionOptions(rawValue: optVal)
+      nativeAudio?.handleInterruptionEnded(shouldResume: opts.contains(.shouldResume))
       if opts.contains(.shouldResume) {
         NowPlayingManager.configurePlaybackAudioSession()
-        DispatchQueue.main.async {
-          self.webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
-        }
         dispatchRemoteCommand(["type": "play"])
       }
     }
@@ -136,6 +144,7 @@ final class WebViewController: UIViewController,
           let reasonVal = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
           let reason = AVAudioSession.RouteChangeReason(rawValue: reasonVal) else { return }
     if reason == .oldDeviceUnavailable {
+      nativeAudio?.pause()
       dispatchRemoteCommand(["type": "pause"])
     }
   }
@@ -419,9 +428,6 @@ final class WebViewController: UIViewController,
     guard nowPlaying?.isActivelyPlaying == true, !isAudioInterrupted else { return }
     localServer?.ensureRunning()
     beginBackgroundTransitionTask()
-    webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
-    let js = "window.__linerIosBackgroundTransitionUntil = Date.now() + 4000; window.__linerIosEnsureBackgroundPlayback && window.__linerIosEnsureBackgroundPlayback();"
-    webView?.evaluateJavaScript(js, completionHandler: nil)
   }
 
   func notifyWillBackground() {
@@ -431,33 +437,29 @@ final class WebViewController: UIViewController,
   func notifyDidEnterBackground() {
     guard nowPlaying?.isActivelyPlaying == true, !isAudioInterrupted else { return }
     keepWebPlaybackAliveInBackground()
-    // Re-assert WebKit playback after the scene enters background without interrupting AVAudioSession
-    for delay in [0.15, 0.5] {
-      DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-        guard let self = self,
-              self.nowPlaying?.isActivelyPlaying == true,
-              !self.isAudioInterrupted else { return }
-        self.webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
-        self.webView?.evaluateJavaScript(
-          "window.__linerIosEnsureBackgroundPlayback && window.__linerIosEnsureBackgroundPlayback();",
-          completionHandler: nil
-        )
-      }
-    }
   }
 
   func notifyForeground() {
     endBackgroundTransitionTask()
     localServer?.ensureRunning()
-    webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
     webView?.evaluateJavaScript("window.dispatchEvent(new Event('focus'));", completionHandler: nil)
   }
 
   func notifyDidBecomeActive() {
     endBackgroundTransitionTask()
     localServer?.ensureRunning()
-    if nowPlaying?.isActivelyPlaying == true {
-      webView?.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+  }
+
+  private func dispatchNativeAudioEvent(_ payload: [String: Any]) {
+    let block = {
+      guard let data = try? JSONSerialization.data(withJSONObject: payload),
+            let json = String(data: data, encoding: .utf8) else { return }
+      self.webView?.evaluateJavaScript("window.__linerIosAudioEvent && window.__linerIosAudioEvent(\(json));", completionHandler: nil)
+    }
+    if Thread.isMainThread {
+      block()
+    } else {
+      DispatchQueue.main.async(execute: block)
     }
   }
 
@@ -774,21 +776,79 @@ final class WebViewController: UIViewController,
       let lyrics = body["lyrics"]
       resolveRpc(requestId: rid, value: MediaLibraryManager.shared.setSavedLyrics(trackId: trackId, state: state, lyrics: lyrics))
 
+    // Native AVPlayer Audio Engine
+    case "audioLoad":
+      let url = (body["url"] as? String) ?? ""
+      let loadId = (body["loadId"] as? NSNumber)?.intValue ?? 0
+      nativeAudio.load(url: url, loadId: loadId)
+
+    case "audioPlay":
+      nativeAudio.play()
+
+    case "audioPause":
+      nativeAudio.pause()
+
+    case "audioSeek":
+      let seconds = (body["seconds"] as? NSNumber)?.doubleValue ?? 0
+      nativeAudio.seek(seconds: seconds)
+
+    case "audioSetVolume":
+      let volume = (body["volume"] as? NSNumber)?.floatValue ?? 1.0
+      nativeAudio.setVolume(volume)
+
+    case "audioSetMuted":
+      let muted = (body["muted"] as? Bool) ?? false
+      nativeAudio.setMuted(muted)
+
+    case "audioSetRate":
+      let rate = (body["rate"] as? NSNumber)?.floatValue ?? 1.0
+      let preservesPitch = (body["preservesPitch"] as? Bool) ?? true
+      nativeAudio.setRate(rate, preservesPitch: preservesPitch)
+
+    case "audioStop":
+      nativeAudio.stop()
+
     // YouTube Worker
     case "youtubePlayerEval":
       guard let rid = requestId else { return }
       let script = (body["script"] as? String) ?? ""
       let env = (body["env"] as? [String: Any]) ?? [:]
-      youtubeWorker.evalPlayer(script: script, env: env) { result in
+      youtubeWorker.request(method: "player-eval", payload: ["script": script, "env": env], timeoutSeconds: 15) { result in
         switch result {
-        case .success(let dict): self.resolveRpc(requestId: rid, value: dict)
+        case .success(let val): self.resolveRpc(requestId: rid, value: val)
         case .failure(let err): self.resolveRpc(requestId: rid, error: err.localizedDescription)
         }
       }
 
-    case "youtubeMintPoToken", "youtubeTvSession", "youtubeSolveN":
+    case "youtubeMintPoToken":
       guard let rid = requestId else { return }
-      resolveRpc(requestId: rid, error: "YouTube BotGuard worker not active on iOS; falling back to primary stream")
+      let identifier = (body["identifier"] as? String) ?? ""
+      youtubeWorker.request(method: "mint", payload: ["identifier": identifier], timeoutSeconds: 20) { result in
+        switch result {
+        case .success(let val): self.resolveRpc(requestId: rid, value: val)
+        case .failure(let err): self.resolveRpc(requestId: rid, error: err.localizedDescription)
+        }
+      }
+
+    case "youtubeTvSession":
+      guard let rid = requestId else { return }
+      youtubeWorker.request(method: "tv-session", payload: [:], timeoutSeconds: 25) { result in
+        switch result {
+        case .success(let val): self.resolveRpc(requestId: rid, value: val)
+        case .failure(let err): self.resolveRpc(requestId: rid, error: err.localizedDescription)
+        }
+      }
+
+    case "youtubeSolveN":
+      guard let rid = requestId else { return }
+      let playerId = (body["playerId"] as? String) ?? ""
+      let values = (body["values"] as? [String]) ?? []
+      youtubeWorker.request(method: "solve-n", payload: ["playerId": playerId, "values": values], timeoutSeconds: 30) { result in
+        switch result {
+        case .success(let val): self.resolveRpc(requestId: rid, value: val)
+        case .failure(let err): self.resolveRpc(requestId: rid, error: err.localizedDescription)
+        }
+      }
 
     default:
       if let rid = requestId {

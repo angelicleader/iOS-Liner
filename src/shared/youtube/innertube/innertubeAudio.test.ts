@@ -314,4 +314,31 @@ describe("resolveDirectAudioStream", () => {
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it("uses WEB_REMIX on iOS before app fallback profiles", async () => {
+    (window as { linerElectron?: { platform: string } }).linerElectron = {
+      platform: "ios",
+    };
+    const webUrl =
+      "https://rr1.googlevideo.com/videoplayback?itag=140&c=WEB_REMIX&pot=token";
+    webRemix.resolve.mockResolvedValue({
+      url: webUrl,
+      mimeType: "audio/mp4",
+      codec: "aac",
+      bitrate: 130_000,
+      itag: 140,
+      expiresAt: null,
+      contentLength: 2_000_000,
+    });
+    const fetchSpy = mockPlayerApi([playerResponse([aac])]);
+
+    try {
+      const stream = await resolveDirectAudioStream("dQw4w9WgXcQ");
+      expect(stream.url).toBe(webUrl);
+      expect(webRemix.resolve).toHaveBeenCalledTimes(1);
+      expect(playerCalls(fetchSpy)).toHaveLength(0);
+    } finally {
+      delete (window as { linerElectron?: unknown }).linerElectron;
+    }
+  });
 });

@@ -154,7 +154,9 @@ final class LocalHTTPServer {
       let noBodyStatus = http.statusCode == 204 || http.statusCode == 304 || (http.statusCode >= 100 && http.statusCode < 200)
       let skipBody = ctx.headOnly || noBodyStatus
       let expectedLen = http.expectedContentLength
-      let canUseKnownLength = !hasContentEncoding && expectedLen >= 0
+      // Only trust expectedContentLength for byte-range 206 media responses without Content-Encoding;
+      // on iOS, URLSession transparently decompresses gzip/br while sometimes still reporting compressed length.
+      let canUseKnownLength = http.statusCode == 206 && !hasContentEncoding && expectedLen >= 0
       var useChunked = false
       if skipBody {
         if !noBodyStatus {
@@ -486,6 +488,11 @@ final class LocalHTTPServer {
       close(sock)
     }
 
+    if req.path == "/__liner_temp_audio" && req.method == "POST" {
+      handleTempAudioUpload(sock, req: req)
+      return
+    }
+
     if req.path.hasPrefix("/__liner_local/") {
       let subPath = String(req.path.dropFirst("/__liner_local/".count))
       if let resolved = MediaLibraryManager.shared.resolveLocalMediaURL(path: subPath) {
@@ -613,6 +620,24 @@ final class LocalHTTPServer {
 
     urlReq.setValue(customUserAgent ?? Self.linerDesktopUserAgent, forHTTPHeaderField: "User-Agent")
 
+    if host == "youtube.com" || host.hasSuffix(".youtube.com") || host == "googlevideo.com" || host.hasSuffix(".googlevideo.com") {
+      let ytOrigin = targetUrl.absoluteString.contains("://www.youtube.com/")
+        ? "https://www.youtube.com"
+        : "https://music.youtube.com"
+      urlReq.setValue(ytOrigin, forHTTPHeaderField: "Origin")
+      urlReq.setValue("\(ytOrigin)/", forHTTPHeaderField: "Referer")
+    } else if host == "music.apple.com" || host.hasSuffix(".music.apple.com") {
+      urlReq.setValue("https://music.apple.com", forHTTPHeaderField: "Origin")
+      urlReq.setValue("https://music.apple.com/", forHTTPHeaderField: "Referer")
+    } else if host == "soundcloud.com" || host.hasSuffix(".soundcloud.com") || host.hasSuffix(".sndcdn.com") {
+      urlReq.setValue("https://soundcloud.com", forHTTPHeaderField: "Origin")
+      urlReq.setValue("https://soundcloud.com/", forHTTPHeaderField: "Referer")
+    }
+
+    if req.headers["range"] != nil || host.hasSuffix(".googlevideo.com") || host.hasSuffix(".r2.cloudflarestorage.com") {
+      urlReq.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+    }
+
     if isLinerZone {
       if Self.edgeHosts.contains(host),
          let edge = currentEdgeKey(),
@@ -635,6 +660,37 @@ final class LocalHTTPServer {
     let task = proxySession.dataTask(with: urlReq)
     proxyDelegate.register(task: task, sock: sock, origin: origin, headOnly: req.method == "HEAD")
     task.resume()
+  }
+
+  private func handleTempAudioUpload(_ sock: Int32, req: ParsedRequest) {
+    let origin = req.headers["origin"] ?? "http://127.0.0.1:\(port)"
+    let allowedExts: Set<String> = ["mp3", "m4a", "mp4", "aac", "wav", "flac", "webm", "ogg"]
+    let requestedExt = (queryParam(named: "ext", from: req.query) ?? "m4a").lowercased()
+    let ext = allowedExts.contains(requestedExt) ? requestedExt : "m4a"
+
+    let tmpDir = FileManager.default.temporaryDirectory
+    if let existing = try? FileManager.default.contentsOfDirectory(at: tmpDir, includingPropertiesForKeys: nil) {
+      for file in existing where file.lastPathComponent.hasPrefix("liner-active-blob.") {
+        try? FileManager.default.removeItem(at: file)
+      }
+    }
+
+    let destUrl = tmpDir.appendingPathComponent("liner-active-blob.\(ext)")
+    do {
+      try req.body.write(to: destUrl, options: .atomic)
+      let payload: [String: String] = ["fileUrl": destUrl.absoluteString]
+      let jsonData = try JSONSerialization.data(withJSONObject: payload, options: [])
+      let headers: [(String, String)] = [
+        ("Content-Type", "application/json; charset=utf-8"),
+        ("Content-Length", "\(jsonData.count)"),
+        ("Access-Control-Allow-Origin", origin),
+        ("Access-Control-Allow-Credentials", "true"),
+        ("Connection", "close"),
+      ]
+      Self.sendResponse(sock, status: 200, reason: "OK", headers: headers, body: jsonData)
+    } catch {
+      Self.sendSimple(sock, status: 500, reason: "Internal Server Error", body: Data("Temp write failed".utf8), origin: origin)
+    }
   }
 
   // MARK: - Static Web Bundle & Local File Serving

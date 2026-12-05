@@ -130,10 +130,10 @@ export async function resolveDirectAudioStream(
   let profilesTried = 0;
   let profilesRefused = 0;
   const ios = isIosPlatform();
-  if (!ios && !options.profiles && Date.now() >= webRemixRetryAt) {
+  if (!options.profiles && Date.now() >= webRemixRetryAt) {
     const stream = await resolveViaWebRemix(videoId, options, failures);
     if (stream) return stream;
-  } else if (!ios && !options.profiles) {
+  } else if (!options.profiles) {
     failures.push(`WEB_REMIX paused: ${lastWebRemixError}`);
   }
   const defaultProfiles = ios ? IOS_PLAYBACK_PROFILES : PLAYBACK_PROFILES;

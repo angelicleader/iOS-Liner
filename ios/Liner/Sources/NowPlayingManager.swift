@@ -23,7 +23,7 @@ final class NowPlayingManager {
   static func configurePlaybackAudioSession() {
     let session = AVAudioSession.sharedInstance()
     do {
-      try session.setCategory(.playback, mode: .default, options: [])
+      try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
       try session.setActive(true)
     } catch {
       NSLog("[Liner] AVAudioSession setup failed: %@", error.localizedDescription)

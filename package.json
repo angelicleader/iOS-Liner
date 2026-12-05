@@ -14,7 +14,7 @@
     "dev": "vite",
     "dev:staging": "vite --mode staging",
     "build": "tsc -b && vite build",
-    "build:ios": "vite build --config vite.ios.config.ts",
+    "build:ios": "vite build --config vite.ios.config.ts && vite build --config vite.ios-worker.config.ts",
     "dev:ios": "vite --config vite.ios.config.ts --host",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",

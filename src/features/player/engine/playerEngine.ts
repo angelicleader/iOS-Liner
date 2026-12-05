@@ -842,9 +842,12 @@ class PlayerEngine {
     if (wasLoading) {
       playerRuntime?.cancelPendingLoad();
     }
-    const audioEl = document.getElementById(
-      "liner-audio",
-    ) as HTMLAudioElement | null;
+    const audioEl =
+      (typeof window !== "undefined"
+        ? (window as Window & { __liner_audio?: HTMLAudioElement })
+            .__liner_audio
+        : undefined) ??
+      (document.getElementById("liner-audio") as HTMLAudioElement | null);
     if (audioEl && !Number.isNaN(audioEl.currentTime)) {
       store.setPosition(Math.round(audioEl.currentTime * 1000));
     }

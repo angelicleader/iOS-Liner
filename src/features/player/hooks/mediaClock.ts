@@ -10,6 +10,11 @@ interface ClockAnchor {
 }
 
 export function audioElement(): HTMLAudioElement | null {
+  if (typeof window !== "undefined") {
+    const winAudio = (window as Window & { __liner_audio?: HTMLAudioElement })
+      .__liner_audio;
+    if (winAudio) return winAudio;
+  }
   return document.getElementById("liner-audio") as HTMLAudioElement | null;
 }
 

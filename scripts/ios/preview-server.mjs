@@ -157,6 +157,31 @@ const server = http.createServer(async (req, res) => {
       fwdHeaders["x-liner-edge"] = cachedEdgeKey;
     }
     fwdHeaders["User-Agent"] = customUa || LINER_UA;
+    if (
+      targetHost === "youtube.com" ||
+      targetHost.endsWith(".youtube.com") ||
+      targetHost === "googlevideo.com" ||
+      targetHost.endsWith(".googlevideo.com")
+    ) {
+      const ytOrigin = String(target).includes("://www.youtube.com/")
+        ? "https://www.youtube.com"
+        : "https://music.youtube.com";
+      fwdHeaders["Origin"] = ytOrigin;
+      fwdHeaders["Referer"] = `${ytOrigin}/`;
+    } else if (
+      targetHost === "music.apple.com" ||
+      targetHost.endsWith(".music.apple.com")
+    ) {
+      fwdHeaders["Origin"] = "https://music.apple.com";
+      fwdHeaders["Referer"] = "https://music.apple.com/";
+    } else if (
+      targetHost === "soundcloud.com" ||
+      targetHost.endsWith(".soundcloud.com") ||
+      targetHost.endsWith(".sndcdn.com")
+    ) {
+      fwdHeaders["Origin"] = "https://soundcloud.com";
+      fwdHeaders["Referer"] = "https://soundcloud.com/";
+    }
 
     try {
       const body =

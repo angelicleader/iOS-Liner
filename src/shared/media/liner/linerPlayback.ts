@@ -60,15 +60,13 @@ export async function resolveLinerStream(
     if (!res.ok) return null;
     const plan = (await res.json()) as PlaybackPlan;
     if (plan.source === "r2") {
-      // iOS 16 WebKit cannot play WebM/Ogg Opus in <audio>; fall through cleanly to YouTube AAC (itag 140)
+      // iOS 16 cannot play WebM/Ogg containers; allow audio/mp4 cleanly regardless of codec metadata.
       const mime = (plan.mimeType || "").toLowerCase();
-      const codec = (plan.codec || "").toLowerCase();
-      const isWebmOrOpus =
+      const isWebmOrOgg =
         mime.includes("webm") ||
         mime.includes("ogg") ||
-        codec === "opus" ||
-        plan.url.toLowerCase().includes(".webm");
-      if (isWebmOrOpus && typeof document !== "undefined") {
+        (!mime.includes("mp4") && plan.url.toLowerCase().includes(".webm"));
+      if (isWebmOrOgg && typeof document !== "undefined") {
         try {
           const probe = document.createElement("audio");
           if (
