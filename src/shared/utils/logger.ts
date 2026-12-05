@@ -1,3 +1,5 @@
+import { PLAYBACK_LOG_TAGS, recordPlaybackEvent } from "./playbackLog";
+
 export type LogColor =
   | "red"
   | "green"
@@ -28,6 +30,7 @@ export function log(
   message: string,
   ...args: unknown[]
 ): void {
+  if (PLAYBACK_LOG_TAGS.has(tag)) recordPlaybackEvent(tag, message);
   if (typeof console === "undefined") return;
   const config = COLOR_MAP[color] ?? COLOR_MAP.blue;
   if (typeof window !== "undefined") {

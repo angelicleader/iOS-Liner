@@ -23,6 +23,7 @@ export {
   toIosProxyUrl,
 } from "./proxyFetch";
 export { useIsMobileShell } from "./useIsMobileShell";
+export { copyIosPlaybackLog } from "./playbackLogCopy";
 export {
   getAdjustedTimestamp,
   getServerTimeOffset,

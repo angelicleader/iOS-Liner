@@ -103,4 +103,66 @@ describe("native audio playback lifecycle", () => {
     vi.spyOn(performance, "now").mockReturnValue(6_000);
     expect(audio.currentTime).toBe(11);
   });
+
+  function captureMessages() {
+    const posted: Record<string, unknown>[] = [];
+    (window as { webkit?: unknown }).webkit = {
+      messageHandlers: {
+        linerIos: {
+          postMessage: (message: Record<string, unknown>) =>
+            posted.push(message),
+        },
+      },
+    };
+    return posted;
+  }
+
+  it("sends a rate change to AVPlayer only when the rate or pitch mode changes", () => {
+    const posted = captureMessages();
+    const audio = createAudio();
+    audio.playbackRate = 1;
+    audio.preservesPitch = true;
+    audio.playbackRate = 1;
+    audio.preservesPitch = true;
+    audio.playbackRate = 1.25;
+    audio.preservesPitch = false;
+    const rates = posted.filter((message) => message.action === "audioSetRate");
+    expect(rates).toEqual([
+      { action: "audioSetRate", rate: 1, preservesPitch: true },
+      { action: "audioSetRate", rate: 1.25, preservesPitch: true },
+      { action: "audioSetRate", rate: 1.25, preservesPitch: false },
+    ]);
+    delete (window as { webkit?: unknown }).webkit;
+  });
+
+  it("does not stop the native player from a startup timer that fires while hidden", async () => {
+    vi.useFakeTimers();
+    const posted = captureMessages();
+    const visibility = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    const audio = createAudio();
+    const settled = vi.fn();
+    void audio.play().then(settled, settled);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(settled).not.toHaveBeenCalled();
+    expect(posted.some((message) => message.action === "audioPause")).toBe(
+      false,
+    );
+    audio.handleNativeEvent({ type: "playing", loadId: 1, paused: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toHaveBeenCalledWith(undefined);
+    visibility.mockRestore();
+    delete (window as { webkit?: unknown }).webkit;
+  });
+
+  it("refuses a WebM blob before uploading it as m4a", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      blob: async () => new Blob(["x"], { type: "audio/webm" }),
+    } as Response);
+    const audio = new IosNativeAudioElement();
+    audio.src = "blob:webm";
+    await expect(audio.play()).rejects.toThrow(/cannot play audio\/webm/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

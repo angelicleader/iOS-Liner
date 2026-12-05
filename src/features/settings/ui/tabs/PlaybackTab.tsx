@@ -12,6 +12,7 @@ import Button from "@/shared/ui/Button";
 import HiddenRecommendationsDialog from "./HiddenRecommendationsDialog";
 import { MenuSelect, ToggleSwitch } from "@/shared/ui";
 import { SettingRow, SettingSection, SegmentedControl } from "../controls";
+import { PlaybackLogRow } from "./PlaybackLogRow";
 
 export function PlaybackTab({ searchQuery }: { searchQuery?: string }) {
   const { t } = useTranslation();
@@ -228,6 +229,8 @@ export function PlaybackTab({ searchQuery }: { searchQuery?: string }) {
           />
         }
       />
+
+      <PlaybackLogRow searchQuery={searchQuery} />
     </SettingSection>
   );
 }

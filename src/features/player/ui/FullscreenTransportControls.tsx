@@ -6,7 +6,7 @@ import {
   Shuffle,
 } from "@solar-icons/react";
 import { PlayerMorphIcon, ICON_PLAY, ICON_PAUSE } from "./morphPlayerIcons";
-import { usePlayerState } from "../hooks/usePlayerState";
+import { usePlayerStore } from "../store/playerStore";
 import { playerEngine } from "../engine/playerEngine";
 import { isRadioContext, nextRepeatMode } from "../engine/radioMode";
 import { useTranslation } from "@/languages";
@@ -44,7 +44,11 @@ function PlayPauseIcon({ status }: PlayPauseIconProps) {
 }
 
 export function FullscreenTransportControls() {
-  const player = usePlayerState();
+  const shuffle = usePlayerStore((s) => s.shuffle);
+  const status = usePlayerStore((s) => s.status);
+  const repeat = usePlayerStore((s) => s.repeat);
+  const playbackContext = usePlayerStore((s) => s.playbackContext);
+  const player = { shuffle, status, repeat, playbackContext };
   const { t } = useTranslation();
 
   return (

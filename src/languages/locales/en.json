@@ -1111,6 +1111,13 @@
       "scanlines": "Scanlines",
       "vhs": "Chrome"
     },
+    "playback_log": {
+      "title": "Playback log",
+      "description": "Copies the last playback events (sources, errors, buffering) so you can send them with a bug report. Stream links and tokens are left out.",
+      "copy": "Copy playback log",
+      "copied": "Playback log copied",
+      "failed": "Could not copy the playback log"
+    },
     "audio": {
       "output_device": {
         "title": "Audio output device",

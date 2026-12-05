@@ -1,5 +1,9 @@
 import { postIosMessage } from "./detect";
 import { getIosLocalOrigin } from "./proxyFetch";
+import {
+  describeStreamUrl,
+  recordPlaybackEvent,
+} from "@/shared/utils/playbackLog";
 
 export interface IosNativeAudioEvent {
   type:
@@ -43,6 +47,20 @@ function inferExtFromMime(mimeType: string): string {
   return "m4a";
 }
 
+const UNPLAYABLE_BLOB_MIME = /webm|ogg|opus/i;
+const START_TIMEOUT_MS = 20_000;
+const QUIET_EVENTS = new Set([
+  "timeupdate",
+  "durationchange",
+  "loadedmetadata",
+]);
+
+function isDocumentHidden(): boolean {
+  return (
+    typeof document !== "undefined" && document.visibilityState === "hidden"
+  );
+}
+
 function clampVolume(value: number): number {
   if (!Number.isFinite(value)) return 1;
   return Math.max(0, Math.min(1, value));
@@ -74,6 +92,7 @@ export class IosNativeAudioElement extends EventTarget {
   private _anchorPerfMs = 0;
   private _isBuffering = false;
   private _error: { code: number; message: string } | null = null;
+  private _sentRate: { rate: number; preservesPitch: boolean } | null = null;
 
   constructor() {
     super();
@@ -117,6 +136,7 @@ export class IosNativeAudioElement extends EventTarget {
       return;
     }
 
+    recordPlaybackEvent("native", `load #${seq} ${describeStreamUrl(next)}`);
     postIosMessage({ action: "audioLoad", url: next, loadId: seq });
   }
 
@@ -126,8 +146,12 @@ export class IosNativeAudioElement extends EventTarget {
 
   private async uploadBlobAndLoad(blobUrl: string, seq: number): Promise<void> {
     try {
+      const startedAt = performance.now();
       const blobRes = await fetch(blobUrl);
       const blob = await blobRes.blob();
+      if (UNPLAYABLE_BLOB_MIME.test(blob.type || "")) {
+        throw new Error(`AVPlayer cannot play ${blob.type} audio on iOS`);
+      }
       const ext = inferExtFromMime(blob.type || "");
       const localOrigin = getIosLocalOrigin() || window.location.origin;
       const uploadRes = await fetch(
@@ -148,6 +172,10 @@ export class IosNativeAudioElement extends EventTarget {
       }
       if (this._loadId !== seq) return;
       this._pendingBlobLoadId = null;
+      recordPlaybackEvent(
+        "native",
+        `load #${seq} blob ${blob.type || "?"} ${blob.size} B uploaded in ${Math.round(performance.now() - startedAt)} ms`,
+      );
       postIosMessage({ action: "audioLoad", url: parsed.fileUrl, loadId: seq });
       if (this._pendingPlayLoadId === seq) {
         this._pendingPlayLoadId = null;
@@ -176,8 +204,18 @@ export class IosNativeAudioElement extends EventTarget {
       return Promise.resolve();
     }
     const loadId = this._loadId;
+    recordPlaybackEvent("native", `play #${loadId}`);
     this._playPromise = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      let timer: ReturnType<typeof setTimeout>;
+      const onTimeout = () => {
+        if (isDocumentHidden()) {
+          recordPlaybackEvent(
+            "native",
+            `play #${loadId} still starting while hidden`,
+          );
+          timer = setTimeout(onTimeout, START_TIMEOUT_MS);
+          return;
+        }
         this._pendingPlayLoadId = null;
         postIosMessage({ action: "audioPause" });
         this.handleNativeEvent({
@@ -185,7 +223,8 @@ export class IosNativeAudioElement extends EventTarget {
           loadId,
           message: "Native audio playback timed out after 20 seconds",
         });
-      }, 20_000);
+      };
+      timer = setTimeout(onTimeout, START_TIMEOUT_MS);
       this._finishPlay = (error) => {
         clearTimeout(timer);
         this._playPromise = null;
@@ -275,13 +314,20 @@ export class IosNativeAudioElement extends EventTarget {
 
   public set playbackRate(value: number) {
     const next = Number.isFinite(value) && value > 0 ? value : 1;
+    const changed = next !== this._playbackRate;
     this._playbackRate = next;
-    postIosMessage({
-      action: "audioSetRate",
-      rate: next,
-      preservesPitch: this._preservesPitch,
-    });
-    this.dispatchEvent(new Event("ratechange"));
+    this.sendRate();
+    if (changed) this.dispatchEvent(new Event("ratechange"));
+  }
+
+  private sendRate(): void {
+    const rate = this._playbackRate;
+    const preservesPitch = this._preservesPitch;
+    const sent = this._sentRate;
+    if (sent && sent.rate === rate && sent.preservesPitch === preservesPitch)
+      return;
+    this._sentRate = { rate, preservesPitch };
+    postIosMessage({ action: "audioSetRate", rate, preservesPitch });
   }
 
   public get defaultPlaybackRate(): number {
@@ -297,13 +343,8 @@ export class IosNativeAudioElement extends EventTarget {
   }
 
   public set preservesPitch(value: boolean) {
-    const next = Boolean(value);
-    this._preservesPitch = next;
-    postIosMessage({
-      action: "audioSetRate",
-      rate: this._playbackRate,
-      preservesPitch: next,
-    });
+    this._preservesPitch = Boolean(value);
+    this.sendRate();
   }
 
   public get paused(): boolean {
@@ -382,6 +423,17 @@ export class IosNativeAudioElement extends EventTarget {
     }
 
     const wasPaused = this._paused;
+    if (!QUIET_EVENTS.has(ev.type)) {
+      const at =
+        typeof ev.currentTime === "number"
+          ? ` at ${ev.currentTime.toFixed(1)}s`
+          : "";
+      const detail = ev.message ? `: ${ev.message}` : "";
+      recordPlaybackEvent(
+        "native",
+        `${ev.type} #${ev.loadId ?? this._loadId}${at}${detail}`,
+      );
+    }
     if (
       typeof ev.duration === "number" &&
       Number.isFinite(ev.duration) &&
@@ -411,6 +463,7 @@ export class IosNativeAudioElement extends EventTarget {
       ev.rate > 0
     ) {
       this._playbackRate = ev.rate;
+      if (this._sentRate) this._sentRate = { ...this._sentRate, rate: ev.rate };
     }
 
     if (ev.type === "waiting") {
